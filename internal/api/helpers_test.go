@@ -112,6 +112,9 @@ func withStore(t *testing.T, tn *tailnettest.Tailnet, st *store.Store, opts api.
 	if opts.SSH == nil {
 		opts.SSH = ssh.NewManager(ssh.Options{KeyDir: t.TempDir(), Store: st, Tailnet: opts.Snapshot, Dial: tn.Dial})
 	}
+	if opts.Dial == nil {
+		opts.Dial = tn.Dial
+	}
 	if opts.Docker == nil {
 		opts.Docker = docker.NewFleet(nil, nil)
 		t.Cleanup(opts.Docker.Close)

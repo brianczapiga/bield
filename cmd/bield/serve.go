@@ -408,6 +408,8 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		Checks:   runner,
 		Alerts:   engine,
 		SSH:      remote,
+		// Runners that /v1 reaches at a machine's tailnet address.
+		Dial:     node.Dial,
 		Docker:   fleet,
 		Settings: prefs,
 		Notify:   notifier,

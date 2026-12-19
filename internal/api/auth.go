@@ -102,7 +102,8 @@ func callerOf(r *http.Request) caller {
 //   - The Host header must be one of the names of Bield's node, or the host
 //     of the Public URL an admin set, so a page that rebinds its own domain
 //     to Bield's address can't talk to Bield as the browser's device.
-//   - Requests that change things need CSRFHeader.
+//   - Requests that change things need CSRFHeader, except a POST to /v1
+//     with an API token (see tokenForOpenAI).
 //   - WebSockets must come from a page on Bield, since browsers let any page
 //     open one.
 //
@@ -130,7 +131,13 @@ func (h *handler) guard(next http.Handler) http.Handler {
 				h.deny(w, r, http.StatusForbidden, "WebSockets must come from Bield's own pages")
 				return
 			}
-		case !safeMethod(r.Method) && r.Header.Get(CSRFHeader) == "":
+		case !safeMethod(r.Method) && r.Header.Get(CSRFHeader) == "" && !tokenForOpenAI(r):
+			if r.Method == http.MethodPost && isOpenAIPath(r) {
+				// OpenAI's clients take a 401 to mean they need a key.
+				w.Header().Set("WWW-Authenticate", "Bearer")
+				h.deny(w, r, http.StatusUnauthorized, openAINeedsToken)
+				return
+			}
 			h.deny(w, r, http.StatusForbidden, "requests that change things need the "+CSRFHeader+" header")
 			return
 		}
@@ -156,6 +163,20 @@ func (h *handler) guard(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
+
+// tokenForOpenAI reports whether r is a POST to Bield's /v1 with one of
+// Bield's API tokens, which needs no CSRFHeader, since OpenAI's clients don't
+// send it. A page on another site can't make a browser send an
+// Authorization header to Bield without asking first, which Bield never
+// allows, and the token is the caller then, never the person Tailscale
+// names, so a person's browser can't send a prompt without the header.
+func tokenForOpenAI(r *http.Request) bool {
+	return r.Method == http.MethodPost && isOpenAIPath(r) && strings.HasPrefix(bearer(r), store.TokenPrefix)
+}
+
+// openAINeedsToken says what a POST to /v1 without CSRFHeader needs.
+const openAINeedsToken = "Bield's /v1 needs one of Bield's API tokens as a bearer token " +
+	"(an admin makes them in Settings, under API tokens)"
 
 // identify asks Tailscale who is at remoteAddr. Anyone it can't name is
 // anonymous, and so are tagged devices, which belong to no one, and

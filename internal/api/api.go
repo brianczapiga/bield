@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
@@ -70,6 +71,10 @@ type Options struct {
 	Alerts *alerts.Engine
 	// SSH logs in to the tailnet's machines, for terminals. Required.
 	SSH *ssh.Manager
+	// Dial connects to an address on the tailnet, for /v1's requests to
+	// runners that Bield reaches at their machine's tailnet address. Without
+	// it, Bield can't reach those.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// Docker finds the Docker of each machine. Required.
 	Docker *docker.Fleet
 	// Settings holds what admins changed in the settings. Required.
@@ -147,7 +152,8 @@ func newHandler(opts Options) *handler {
 	if opts.Inference == nil {
 		opts.Inference = inference.NewStore()
 	}
-	h := &handler{opts: opts, log: opts.Logger, limits: newLimits()}
+	h := &handler{opts: opts, log: opts.Logger, limits: newLimits(), forwardIdle: forwardIdle}
+	h.runners = h.newRunnerTransport()
 	h.editorSessions.log = h.logEditorSession
 	if h.log == nil {
 		h.log = slog.New(slog.DiscardHandler)
@@ -338,7 +344,10 @@ func (h *handler) routes(rt *router) {
 	// using a model changes nothing in the fleet.
 	rt.read("GET /v1/models", viewers, h.listModels)
 	rt.read("GET /v1/models/{model...}", viewers, h.getModel)
-	rt.anyMethod("/v1/", viewers, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	for _, path := range forwardPaths {
+		rt.openAI(http.MethodPost+" "+path, http.HandlerFunc(h.forward))
+	}
+	rt.openAI("/v1/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		openAIError(w, http.StatusNotFound, "", "Bield's /v1 has no "+r.Method+" "+r.URL.Path)
 	}))
 
@@ -381,6 +390,10 @@ type handler struct {
 	terms sentTerms
 	// models are where /v1 sends each model's requests.
 	models models
+	// runners sends /v1's requests to runners, and forwardIdle is how long
+	// a runner may send nothing before Bield gives up on one.
+	runners     *http.Transport
+	forwardIdle time.Duration
 }
 
 func (h *handler) health(w http.ResponseWriter, r *http.Request) {

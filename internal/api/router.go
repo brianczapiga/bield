@@ -57,6 +57,9 @@ type route struct {
 	// people says only a person Tailscale names can use the route, and not a
 	// caller with an API token, whatever its role.
 	people bool
+	// openAI says the route is part of Bield's OpenAI-compatible /v1, which
+	// viewers can POST to as well as admins (see router.openAI).
+	openAI bool
 }
 
 // anyMethod reports whether the route's pattern matches every method, as
@@ -65,9 +68,9 @@ func (r route) anyMethod() bool { return !strings.Contains(r.pattern, " ") }
 
 // needs returns the level a caller needs for a request with method. A route
 // that matches every method needs an admin for anything but a GET, HEAD or
-// OPTIONS, so it can't let a viewer change things.
+// OPTIONS, so it can't let a viewer change things, unless it's one of /v1's.
 func (r route) needs(method string) level {
-	if r.anyMethod() && !safeMethod(method) {
+	if r.anyMethod() && !safeMethod(method) && !r.openAI {
 		return max(r.need, admins)
 	}
 	return r.need
@@ -158,6 +161,23 @@ func (rt *router) anyMethod(pattern string, need level, next http.Handler) {
 		panic("api: route " + pattern + " names a method, so register it with read or write")
 	}
 	rt.add(r, next)
+}
+
+// openAI registers a route of Bield's OpenAI-compatible /v1 that takes a
+// request body, such as "POST /v1/chat/completions", or the pattern "/v1/"
+// for the paths it doesn't have, for viewers and admins. Sending a model a
+// prompt changes nothing in the fleet, so viewers can, and guard lets an API
+// token POST to /v1 without CSRFHeader, which OpenAI's clients don't send.
+// Starting and stopping runners are /api routes, for admins.
+func (rt *router) openAI(pattern string, next http.Handler) {
+	method, path, ok := strings.Cut(pattern, " ")
+	if !ok {
+		path = pattern
+	}
+	if !strings.HasPrefix(path, "/v1/") || ok && method != http.MethodPost {
+		panic("api: OpenAI route " + pattern + " needs to be a POST under /v1/, or a path there without a method")
+	}
+	rt.add(route{pattern: pattern, need: viewers, openAI: true}, next)
 }
 
 func (rt *router) add(r route, next http.Handler) {

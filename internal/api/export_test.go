@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 )
 
 // Hooks for the api_test package.
@@ -15,6 +16,8 @@ type Route struct {
 	Level   string
 	// People says a caller with an API token can't use it.
 	People bool
+	// OpenAI says it's one of /v1's, which viewers can POST to.
+	OpenAI bool
 }
 
 // StubRoutes returns the handler New would, except that each route answers
@@ -30,7 +33,7 @@ func StubRoutes(opts Options) (http.Handler, []Route) {
 		stub.add(r, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 		}))
-		routes[i] = Route{Pattern: r.pattern, Level: r.need.String(), People: r.people}
+		routes[i] = Route{Pattern: r.pattern, Level: r.need.String(), People: r.people, OpenAI: r.openAI}
 	}
 	return h.guard(stub.mux), routes
 }
@@ -58,6 +61,17 @@ func (g Gateway) Route(r *http.Request, name string) string {
 		return ""
 	}
 	return fmt.Sprintf("%s:%d %s", p.Machine, p.Port, p.Model)
+}
+
+// SetIdle sets how long a runner may send nothing before the gateway gives
+// up on a request. Call it before the gateway serves one.
+func (g Gateway) SetIdle(d time.Duration) { g.h.forwardIdle = d }
+
+// Busy counts n requests to runners as in flight on the hub, until done is
+// called.
+func (g Gateway) Busy(n int) (done func()) {
+	g.h.models.total.Add(int64(n))
+	return func() { g.h.models.total.Add(-int64(n)) }
 }
 
 // Begin counts a request to where Route sends name as in flight, until done

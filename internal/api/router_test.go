@@ -16,7 +16,8 @@ import (
 
 // TestRoutes walks every route New registers. Each one must say who can use
 // it, a route that changes things must be for admins only, unless it's for
-// agents, and each must let exactly those callers through.
+// agents or is one of /v1's, which send a model a request, and each must let
+// exactly those callers through.
 func TestRoutes(t *testing.T) {
 	t.Parallel()
 	const (
@@ -87,8 +88,13 @@ func TestRoutes(t *testing.T) {
 				// A pattern without a method matches all of them.
 				path = r.Pattern
 				methods = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodDelete}
-			} else if method != http.MethodGet && need != admins && need != agentSecret && need != enrollCode {
+			} else if method != http.MethodGet && need != admins && need != agentSecret && need != enrollCode && !r.OpenAI {
 				t.Errorf("%s changes things, so it must be for admins, not %s", r.Pattern, r.Level)
+			}
+			// Only /v1's routes may let a viewer POST, and only for sending a
+			// model a request.
+			if r.OpenAI && (!strings.HasPrefix(path, "/v1/") || need != viewers || ok && method != http.MethodPost) {
+				t.Errorf("%s is one of /v1's, so it must be a POST under /v1/ for viewers, not %s", r.Pattern, r.Level)
 			}
 			target := wildcard.ReplaceAllString(path, "x")
 
@@ -124,7 +130,7 @@ func TestRoutes(t *testing.T) {
 
 			for _, m := range methods {
 				want := need
-				if m != http.MethodGet && m != http.MethodHead {
+				if m != http.MethodGet && m != http.MethodHead && !r.OpenAI {
 					want = admins
 				}
 				for _, c := range callers {
