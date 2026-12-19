@@ -316,6 +316,8 @@ func TestStore_count(t *testing.T) {
 	s.Count("laptop", 11434, "llama3.2:3b", 1, 1, now)
 	s.Count("laptop", 11500, "llama3.2:3b", 9, 0, now)
 	s.Count("server", 11434, "llama3.2:3b", 8, 0, now)
+	// A minute after now, as a clock that jumped back leaves it.
+	s.Count("laptop", 11434, "qwen3:8b", 6, 0, now.Add(time.Minute))
 	for _, tt := range []struct {
 		device           string
 		port             int
@@ -328,6 +330,7 @@ func TestStore_count(t *testing.T) {
 		{"laptop", 11434, "llama3.2:3b", now.Add(time.Hour), 0, 0},
 		{"laptop", 11500, "llama3.2:3b", now, 9, 0},
 		{"laptop", 11434, "qwen3:8b", now, 0, 0},
+		{"laptop", 11434, "qwen3:8b", now.Add(time.Minute), 6, 0},
 		{"phone", 11434, "llama3.2:3b", now, 0, 0},
 	} {
 		if n, failed := s.Requests(tt.device, tt.port, tt.model, tt.at); n != tt.requests || failed != tt.failed {
@@ -344,6 +347,88 @@ func TestStore_count(t *testing.T) {
 	s.Clear()
 	if n, _ := s.Requests("server", 11434, "llama3.2:3b", now); n != 0 {
 		t.Errorf("Clear left the server's %d requests", n)
+	}
+}
+
+// A model's counts go when a report leaves it out, or its runner.
+func TestStore_countModelLeaves(t *testing.T) {
+	t.Parallel()
+	s := NewStore()
+	now := time.Now()
+	report := func(body string) {
+		t.Helper()
+		if err := s.Report("laptop", []byte(body), now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	two := `{"v":1,"runners":[{"port":11434,"kind":"ollama","status":"up","models":[{"id":"llama3.2:3b"},{"id":"qwen3:8b"}]}]}`
+	report(two)
+	for _, m := range []string{"llama3.2:3b", "qwen3:8b"} {
+		s.Count("laptop", 11434, m, 2, 1, now)
+	}
+	s.Count("server", 11434, "qwen3:8b", 4, 0, now)
+	report(model(""))
+	if n, _ := s.Requests("laptop", 11434, "llama3.2:3b", now); n != 2 {
+		t.Errorf("llama3.2:3b, still reported, has %d requests, want 2", n)
+	}
+	if n, failed := s.Requests("laptop", 11434, "qwen3:8b", now); n != 0 || failed != 0 {
+		t.Errorf("qwen3:8b, no longer reported, has %d requests and %d failed, want none", n, failed)
+	}
+	if n, _ := s.Requests("server", 11434, "qwen3:8b", now); n != 4 {
+		t.Errorf("the server's qwen3:8b has %d requests after the laptop's left, want 4", n)
+	}
+	// Back again, it starts from nothing.
+	report(two)
+	if n, _ := s.Requests("laptop", 11434, "qwen3:8b", now); n != 0 {
+		t.Errorf("qwen3:8b came back with %d requests, want 0", n)
+	}
+	report(`{"v":1,"runners":[]}`)
+	if n, _ := s.Requests("laptop", 11434, "llama3.2:3b", now); n != 0 {
+		t.Errorf("llama3.2:3b has %d requests after its runner went away, want 0", n)
+	}
+	if got := len(s.counts); got != 1 {
+		t.Errorf("the store keeps %d tallies, want the server's 1", got)
+	}
+}
+
+// A device whose agent went quiet for DropAfter keeps no counts, whether
+// Device, a heartbeat or a report finds it so.
+func TestStore_countQuietDevice(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		back func(s *Store, body string)
+	}{
+		{"Device", func(s *Store, _ string) { s.Device("laptop", time.Now()) }},
+		{"Beat", func(s *Store, body string) {
+			s.Beat("laptop", []byte(`{"v":1,"hash":"`+hashOf(body)+`"}`), time.Now())
+		}},
+		{"Report", func(s *Store, body string) { _ = s.Report("laptop", []byte(body), time.Now()) }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := NewStore()
+				body := model("")
+				for _, d := range []string{"laptop", "server"} {
+					if err := s.Report(d, []byte(body), time.Now()); err != nil {
+						t.Fatal(err)
+					}
+				}
+				time.Sleep(agents.StaleAfter + DropAfter)
+				s.Count("laptop", 11434, "llama3.2:3b", 3, 1, time.Now())
+				s.Count("server", 11434, "llama3.2:3b", 5, 0, time.Now())
+				if err := s.Report("server", []byte(body), time.Now()); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(time.Second)
+				tt.back(s, body)
+				if n, failed := s.Requests("laptop", 11434, "llama3.2:3b", time.Now()); n != 0 || failed != 0 {
+					t.Errorf("the quiet laptop has %d requests and %d failed, want none", n, failed)
+				}
+				if n, _ := s.Requests("server", 11434, "llama3.2:3b", time.Now()); n != 5 {
+					t.Errorf("the server, which reported, has %d requests, want 5", n)
+				}
+			})
+		})
 	}
 }
 

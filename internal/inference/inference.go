@@ -280,8 +280,7 @@ func (s *Store) Beat(deviceID string, raw json.RawMessage, now time.Time) (needR
 	if d == nil || dropped(d, now) {
 		// A device back after DropAfter starts again, and is asked for a
 		// new report.
-		d = &device{}
-		s.devices[deviceID] = d
+		d = s.restart(deviceID, d)
 	}
 	d.seenAt = now
 	s.changes.Add(1)
@@ -304,13 +303,36 @@ func (s *Store) Report(deviceID string, body []byte, now time.Time) error {
 	defer s.mu.Unlock()
 	d := s.devices[deviceID]
 	if d == nil || dropped(d, now) {
-		d = &device{}
-		s.devices[deviceID] = d
+		d = s.restart(deviceID, d)
 	}
 	d.update(runners, now)
+	s.pruneCounts(deviceID, runners)
 	d.hash, d.leftOut, d.seenAt = hex.EncodeToString(sum[:]), rep.LeftOut, now
 	s.changes.Add(1)
 	return nil
+}
+
+// restart starts a device's runners again, with s.mu held, dropping its
+// counts too if old, what it had, is there.
+func (s *Store) restart(deviceID string, old *device) *device {
+	if old != nil {
+		s.forget(deviceID)
+	}
+	d := &device{}
+	s.devices[deviceID] = d
+	return d
+}
+
+// pruneCounts drops a device's counts of the models that aren't among its
+// runners now, with s.mu held, so a model that left keeps no tally.
+func (s *Store) pruneCounts(deviceID string, runners []Runner) {
+	for k := range s.counts {
+		if k.device == deviceID && !slices.ContainsFunc(runners, func(r Runner) bool {
+			return r.Port == k.port && slices.ContainsFunc(r.Models, func(m Model) bool { return m.ID == k.model })
+		}) {
+			delete(s.counts, k)
+		}
+	}
 }
 
 // update replaces the device's runners with a new report's, and works out
