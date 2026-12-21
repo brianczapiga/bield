@@ -24,9 +24,30 @@ func TestOIDCConfig(t *testing.T) {
 		return config.Parse(nil, func(k string) string { return env[k] }, io.Discard)
 	}
 	cfg, err := parse()
-	if err != nil || cfg.OIDC.Issuer != env["BIELD_OIDC_ISSUER"] || cfg.ControlURL != env["BIELD_CONTROL_URL"] || cfg.OIDC.SessionTTL != 24*time.Hour || cfg.OIDC.Role("abc", nil) != "viewer" {
+	if err != nil || cfg.OIDC.Issuer != env["BIELD_OIDC_ISSUER"] || cfg.ControlURL != env["BIELD_CONTROL_URL"] || cfg.OIDC.SessionTTL != 24*time.Hour {
 		t.Fatalf("independent issuer and defaults: %v", err)
 	}
+	if cfg.OIDC.DefaultRole != "deny" || cfg.OIDC.Role("abc", nil) != "" {
+		t.Fatal("an unconfigured OIDC user should be denied")
+	}
+	env["BIELD_OIDC_ADMIN_GROUPS"] = `["/operators"]`
+	for _, tc := range []struct{ role, want string }{
+		{"", ""}, {"deny", ""}, {"viewer", "viewer"}, {"admin", "admin"},
+	} {
+		env["BIELD_OIDC_DEFAULT_ROLE"] = tc.role
+		cfg, err := parse()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.OIDC.Role("abc", nil); got != tc.want {
+			t.Errorf("default %q: unmatched role = %q, want %q", tc.role, got, tc.want)
+		}
+		if got := cfg.OIDC.Role("abc", map[string]any{"group": "/operators"}); got != "admin" {
+			t.Errorf("default %q: operator role = %q, want admin", tc.role, got)
+		}
+	}
+	delete(env, "BIELD_OIDC_DEFAULT_ROLE")
+	delete(env, "BIELD_OIDC_ADMIN_GROUPS")
 	for k, v := range map[string]string{
 		"AUTH_MODE":                 "automatic",
 		"OIDC_ISSUER":               "",

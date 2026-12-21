@@ -45,7 +45,7 @@ func parseOIDC(getenv func(string) string) (OIDC, error) {
 		ClientSecret: get("CLIENT_SECRET"),
 		PublicURL:    strings.TrimSuffix(get("PUBLIC_URL"), "/"),
 		GroupsClaim:  get("GROUPS_CLAIM"),
-		DefaultRole:  envOr(getenv, "BIELD_OIDC_DEFAULT_ROLE", "viewer"),
+		DefaultRole:  envOr(getenv, "BIELD_OIDC_DEFAULT_ROLE", "deny"),
 	}
 	for name, raw := range map[string]string{"ISSUER": c.Issuer, "PUBLIC_URL": c.PublicURL} {
 		u, err := url.Parse(raw)
@@ -69,8 +69,8 @@ func parseOIDC(getenv func(string) string) (OIDC, error) {
 	if err != nil {
 		return OIDC{}, err
 	}
-	if c.DefaultRole != "viewer" && c.DefaultRole != "admin" {
-		return OIDC{}, errors.New("BIELD_OIDC_DEFAULT_ROLE must be viewer or admin")
+	if c.DefaultRole != "deny" && c.DefaultRole != "viewer" && c.DefaultRole != "admin" {
+		return OIDC{}, errors.New("BIELD_OIDC_DEFAULT_ROLE must be deny, viewer or admin")
 	}
 	for name, list := range map[string]*[]string{"ADMIN_GROUPS": &c.AdminGroups, "ADMIN_SUBJECTS": &c.AdminSubjects, "VIEWER_GROUPS": &c.ViewerGroups, "VIEWER_SUBJECTS": &c.ViewerSubjects} {
 		raw := get(name)
@@ -103,8 +103,10 @@ func (c OIDC) Role(subject string, claims map[string]any) string {
 		return "viewer"
 	case len(c.ViewerSubjects)+len(c.ViewerGroups) > 0:
 		return ""
-	default:
+	case c.DefaultRole == "viewer" || c.DefaultRole == "admin":
 		return c.DefaultRole
+	default:
+		return ""
 	}
 }
 
