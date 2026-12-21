@@ -191,10 +191,34 @@ func failed(err error) Result {
 // /etc/resolv.conf, as the old dashboard's checks did, connecting to them
 // with dial.
 func resolverLookup(dial DialFunc) LookupFunc {
-	resolver := &net.Resolver{PreferGo: true, Dial: dial}
+	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := dial(ctx, network, addr)
+		if err != nil || !strings.HasPrefix(network, "udp") {
+			return c, err
+		}
+		// tsdial.sysConn hides the UDP socket's packet methods. Without
+		// net.PacketConn, net.Resolver adds a TCP length to each datagram.
+		if _, ok := c.(net.PacketConn); !ok {
+			c = connectedUDP{c}
+		}
+		return c, nil
+	}}
 	return func(ctx context.Context, host string) ([]netip.Addr, error) {
 		return resolver.LookupNetIP(ctx, "ip", host)
 	}
+}
+
+// connectedUDP keeps the dialer's Read, Write, deadlines and Close. Like
+// a connected net.UDPConn, it has a fixed peer and rejects WriteTo.
+type connectedUDP struct{ net.Conn }
+
+func (c connectedUDP) ReadFrom(b []byte) (int, net.Addr, error) {
+	n, err := c.Read(b)
+	return n, c.RemoteAddr(), err
+}
+
+func (connectedUDP) WriteTo([]byte, net.Addr) (int, error) {
+	return 0, net.ErrWriteToConnected
 }
 
 // shortDuration writes d as a number of seconds, such as 5s or 1.5s, or of
