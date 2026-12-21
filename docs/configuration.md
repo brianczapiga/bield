@@ -23,6 +23,8 @@ A flag wins over its environment variable, and the variable wins over the defaul
 | `--tailscale` | `BIELD_TAILSCALE` | `embedded` | How Bield joins the tailnet. `embedded` runs a node of its own inside Bield. `host` uses the `tailscaled` on this machine. See [Bield and Tailscale](tailscale.md). |
 | `--hostname` | `BIELD_HOSTNAME` | `bield` | The name of Bield's node on the tailnet, and the first part of its MagicDNS name. Embedded mode only. |
 | `--control-url` | `BIELD_CONTROL_URL` | Tailscale's | The control server that the embedded node logs in to, such as a [Headscale](headscale.md) server. It has to be an `http://` or `https://` address with a host and maybe a port, and no path. Bield refuses it in host mode, where `tailscale up --login-server` decides. |
+| | `BIELD_TLS_CERT_FILE` | unset | PEM certificate chain for the node, leaf first. See [HTTPS](tailscale.md#https). |
+| | `BIELD_TLS_KEY_FILE` | unset | Matching unencrypted PEM private key. Set both file paths together. |
 | `--setup-listen` | `BIELD_SETUP_LISTEN` | `127.0.0.1:4700` | Where the login page listens in embedded mode. It shows the login link until the node is on the tailnet, and a link to Bield after. Keep it on loopback, or anyone who reaches it can add Bield to their own tailnet. |
 | `--port` | `BIELD_PORT` | `4700` | The port Bield serves on in host mode, on each of the machine's tailnet IPs. Embedded mode always uses 443 (80 without HTTPS). |
 | `--data-dir` | `BIELD_DATA_DIR` | `~/.config/bield` | Where Bield keeps its data, listed under [the data directory](#the-data-directory). The default is `bield` in the user's config directory, which is `$XDG_CONFIG_HOME` if it's set, and `~/Library/Application Support` on macOS. |

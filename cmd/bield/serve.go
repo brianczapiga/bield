@@ -69,10 +69,12 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 // openNode starts the embedded node, or connects to the machine's tailscaled,
 // as cfg says.
 func openNode(ctx context.Context, cfg config.Config, logger *slog.Logger) (tailnet.Node, error) {
+	files := tailnet.TLSFiles{CertFile: cfg.TLSCertFile, KeyFile: cfg.TLSKeyFile}
 	if cfg.Tailscale == config.Host {
-		return tailnet.NewHost(ctx, tailnet.HostOptions{Port: cfg.Port, Logger: logger})
+		return tailnet.NewHost(ctx, tailnet.HostOptions{Port: cfg.Port, Logger: logger, TLS: files})
 	}
 	return tailnet.NewEmbedded(tailnet.EmbeddedOptions{
+		TLS:        files,
 		Dir:        filepath.Join(cfg.DataDir, "tailscale"),
 		Hostname:   cfg.Hostname,
 		ControlURL: cfg.ControlURL,

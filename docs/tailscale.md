@@ -31,7 +31,22 @@ The node's name is `bield`, or whatever you set with `--hostname` or `BIELD_HOST
 
 ### HTTPS
 
-Turn on MagicDNS and HTTPS certificates in the [DNS settings](https://login.tailscale.com/admin/dns) of the admin console. Bield then serves the app on port 443 with its own certificate and redirects port 80 to it. Without them, it serves plain HTTP on port 80. WireGuard still encrypts that traffic, but browsers treat the page as insecure. Headscale never makes certificates, so on Headscale it's always plain HTTP.
+Turn on MagicDNS and HTTPS certificates in the [DNS settings](https://login.tailscale.com/admin/dns) of the admin console. Bield then serves the app on port 443 with its own certificate and redirects port 80 to it. Without them, it serves plain HTTP on port 80. WireGuard still encrypts that traffic, but browsers treat the page as insecure. Headscale doesn't issue certificates for node names. You can supply your own certificate in either embedded or host mode.
+
+#### Use your own certificate
+
+Set both environment variables before running Bield.
+
+```sh
+export BIELD_TLS_CERT_FILE=/run/bield/tls.crt
+export BIELD_TLS_KEY_FILE=/run/bield/tls.key
+```
+
+Use a PEM certificate chain with the leaf first and a matching unencrypted PEM key. The certificate must cover the node's full MagicDNS name, or the tailnet IP Bield uses when MagicDNS is off. Clients must trust the issuer. Mount the files read-only and restrict access to the private key.
+
+The files take precedence over automatic certificates. Embedded mode serves HTTPS on port 443 and redirects port 80. Host mode keeps the configured port. Editor ports also use the certificate. The local setup page is unchanged. Demo mode does not accept these settings.
+
+Bield refuses to start serving if the files are missing, invalid, expired or for another name. Each listener checks for replacements on new TLS handshakes at most once a minute. If renewal fails, Bield logs a warning and keeps using the previous certificate until it expires. It never falls back to HTTP when certificate files are configured.
 
 ### Tailnet policy
 
@@ -67,7 +82,7 @@ bield serve --tailscale host
 
 Bield uses the machine's Tailscale through its local socket and listens on the machine's tailnet IPs, port 4700 by default (`--port` or `BIELD_PORT`). Tailscale must be running with a TUN device, not `--tun=userspace-networking`, so that those IPs exist on the machine. If Tailscale is logged out, Bield waits for `tailscale up`.
 
-Bield serves HTTPS with the machine's certificate if the tailnet has HTTPS turned on and Tailscale lets Bield fetch it. Root can always fetch it. For another user, make that user the Tailscale operator:
+Unless you [supply a certificate](#use-your-own-certificate), Bield serves HTTPS with the machine's certificate if the tailnet has HTTPS turned on and Tailscale lets Bield fetch it. Root can always fetch it. For another user, make that user the Tailscale operator:
 
 ```sh
 sudo tailscale set --operator=$USER

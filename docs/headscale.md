@@ -41,7 +41,7 @@ A Headscale policy names a user without an email as `alice@`, with an `@` on the
 
 ## HTTPS
 
-Headscale doesn't make HTTPS certificates for node names, so Bield serves plain HTTP: on port 80 in embedded mode, and on `--port` (4700) in host mode, at the node's MagicDNS name. WireGuard still encrypts it, but browsers call the page insecure. Bield works the same either way, except that its copy buttons use a fallback, since the browser's clipboard API needs HTTPS. In embedded mode, the log says why Bield isn't using HTTPS.
+Headscale doesn't issue certificates for node names. By default Bield serves HTTP over WireGuard on port 80 in embedded mode or the configured port in host mode. Browsers treat that origin as insecure. To serve HTTPS directly on the tailnet, [supply a certificate and key](tailscale.md#use-your-own-certificate) for the node's name.
 
 ## What differs from Tailscale
 
@@ -49,7 +49,7 @@ Headscale doesn't make HTTPS certificates for node names, so Bield serves plain 
 | --- | --- | --- |
 | Tailnet name, which admins see | The tailnet's name, such as `example.com` | Always `headscale` |
 | MagicDNS names | `<node>.<tailnet>.ts.net` | `<node>.<base_domain>`, the `dns.base_domain` in Headscale's config |
-| HTTPS certificates | Yes, if the tailnet turns them on | No |
+| Certificates issued through the control server | Yes, if the tailnet turns them on | No |
 | Logins | Email addresses | The email, or else the name |
 | Key expiry | 180 days by default | None, unless `node.expiry` is set, or `headscale nodes expire` gives a node one |
 | DERP relays | Tailscale's | Whatever your server's map has: Tailscale's, its own embedded region (ID 999, code `headscale`), or both |

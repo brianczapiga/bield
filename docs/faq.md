@@ -42,7 +42,7 @@ You need a tailnet, which is Tailscale's, or a [Headscale](headscale.md) server 
 
 ### Do I have to open a port or set up a reverse proxy?
 
-No. Bield listens only on the tailnet. In embedded mode that's port 443 of its own node (with port 80 redirecting to it), or port 80 alone when the tailnet has no HTTPS certificates, and in host mode it's port 4700 on the machine's tailnet addresses. The login page that embedded mode shows at first is on `127.0.0.1:4700`, which is the machine itself. Bield trusts the tailnet to say who is connecting, so don't publish it on the open internet ([how to check](#how-do-i-keep-bield-off-the-public-internet)).
+No. Bield listens only on the tailnet. In embedded mode that's port 443 of its own node (with port 80 redirecting to it), or port 80 alone when no certificate is available, and in host mode it's port 4700 on the machine's tailnet addresses. The login page that embedded mode shows at first is on `127.0.0.1:4700`, which is the machine itself. Bield trusts the tailnet to say who is connecting, so don't publish it on the open internet ([how to check](#how-do-i-keep-bield-off-the-public-internet)).
 
 ### How do I keep Bield off the public internet?
 
@@ -65,7 +65,7 @@ It forgot its node, which lives in `tailscale/` in the data directory. In Docker
 
 ### The page says it's not secure, or the browser warns about HTTP.
 
-Bield serves HTTPS when the tailnet has HTTPS certificates turned on. Turn on MagicDNS and HTTPS in the [DNS settings](https://login.tailscale.com/admin/dns). Without them, Bield serves plain HTTP, which WireGuard still encrypts. Headscale makes no certificates, so it's always HTTP there. See [HTTPS](tailscale.md#https).
+Bield serves HTTPS when the tailnet has HTTPS certificates turned on. Turn on MagicDNS and HTTPS in the [DNS settings](https://login.tailscale.com/admin/dns). Without them, Bield serves plain HTTP, which WireGuard still encrypts. You can also [supply a certificate and key](tailscale.md#use-your-own-certificate), including on Headscale.
 
 ### Which systems does it run on?
 
