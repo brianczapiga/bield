@@ -4,6 +4,7 @@
 	sees it, with how to use it.
 -->
 <script lang="ts">
+	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { makeToken } from '#lib/api/client.js';
@@ -174,7 +175,14 @@
 					{/each}
 				</Select>
 			</Field>
-			<Field label="Expires" hint="On {expires}.">
+			<Field
+				label="Expires"
+				hint={page.data.me?.auth_method === 'oidc'
+					? 'Ends when this OIDC session expires or you sign out, or on ' +
+						expires +
+						', whichever comes first.'
+					: 'On ' + expires + '.'}
+			>
 				<Select bind:value={() => String(days), (v) => (days = Number(v))}>
 					{#each tokenDayOptions as n (n)}
 						<option value={String(n)}>{daysLabel(n)}</option>

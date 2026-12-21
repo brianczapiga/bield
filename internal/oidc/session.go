@@ -103,18 +103,26 @@ func (s *Service) revoke(ctx context.Context, key string, reason error) error {
 	return reason
 }
 
-// A bounded set of lock stripes serializes refresh with logout. Always load
-// after acquiring the lock so concurrent callers see the rotated credentials.
+// Authenticate looks up the session identified by the browser cookie.
 func (s *Service) Authenticate(r *http.Request) (Identity, error) {
 	c, err := r.Cookie(SessionCookie)
 	if err != nil || c.Value == "" {
 		return Identity{}, ErrLoginRequired
 	}
-	key := digest(c.Value)
+	return s.Session(r.Context(), digest(c.Value))
+}
+
+// Session rechecks the issuing session for a browser or a delegated API token.
+// The digest is internal and is never accepted as a browser credential.
+// Lock stripes serialize refresh with logout. Always load under the lock.
+func (s *Service) Session(parent context.Context, key string) (Identity, error) {
+	if key == "" {
+		return Identity{}, ErrLoginRequired
+	}
 	lock := &s.locks[key[0]]
 	lock.Lock()
 	defer lock.Unlock()
-	ctx := oidc.ClientContext(r.Context(), s.client)
+	ctx := oidc.ClientContext(parent, s.client)
 	data, err := s.store.LoadOIDC(ctx, key)
 	if err != nil {
 		return Identity{}, ErrTemporary
@@ -138,6 +146,9 @@ func (s *Service) Authenticate(r *http.Request) (Identity, error) {
 		return Identity{}, s.revoke(ctx, key, ErrLoginRequired)
 	}
 	if !s.now().Before(g.AccessExpiry) {
+		if !s.available() {
+			return Identity{}, ErrTemporary
+		}
 		// Finish persisting a rotated token even if the browser disconnects.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 35*time.Second)
 		defer cancel()
@@ -173,7 +184,7 @@ func (s *Service) Authenticate(r *http.Request) (Identity, error) {
 		name, _ = g.Claims["email"].(string)
 	}
 	login := "oidc:" + digest(s.cfg.Issuer+"\x00"+g.Subject)
-	return Identity{Login: login, Name: name, Role: role, Expires: g.Deadline}, nil
+	return Identity{SessionKey: key, Login: login, Name: name, Role: role, Expires: g.Deadline}, nil
 }
 
 func (s *Service) Logout(w http.ResponseWriter, r *http.Request) {

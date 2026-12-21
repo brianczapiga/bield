@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +18,7 @@ type OIDCProvider interface {
 	Callback(http.ResponseWriter, *http.Request)
 	Logout(http.ResponseWriter, *http.Request)
 	Authenticate(*http.Request) (oidc.Identity, error)
+	Session(context.Context, string) (oidc.Identity, error)
 }
 
 type oidcSession struct {
@@ -28,6 +31,23 @@ func (h *handler) oidcEnabled() bool {
 	return h.opts.AuthMode == "oidc" || h.opts.AuthMode == "both"
 }
 
+// Redirect only browser navigation and login initiation. In particular,
+// never forward authorization codes, API requests or WebSocket upgrades.
+func dashboardNavigation(r *http.Request) bool {
+	if r.Method != http.MethodGet || isWebSocket(r) || r.Header.Get("Authorization") != "" {
+		return false
+	}
+	if r.URL.Path == "/auth/oidc/login" {
+		return true
+	}
+	for _, prefix := range []string{"/auth/", "/api/", "/v1/"} {
+		if strings.HasPrefix(r.URL.Path, prefix) {
+			return false
+		}
+	}
+	return r.Header.Get("Sec-Fetch-Mode") == "navigate" || strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
 const choiceCookie = "__Host-bield-auth"
 
 func (h *handler) authRoutes(mux *http.ServeMux) {
@@ -36,6 +56,9 @@ func (h *handler) authRoutes(mux *http.ServeMux) {
 			w.Header().Set("Cache-Control", "no-store")
 			if !publicHost(h.publicURL(r.Context()), r.Host) {
 				h.deny(w, r, http.StatusMisdirectedRequest, "Open Bield at its configured public URL to sign in")
+				return
+			}
+			if choice == "oidc" && h.loginLimited(w, r) {
 				return
 			}
 			if choice != "" {
@@ -50,6 +73,20 @@ func (h *handler) authRoutes(mux *http.ServeMux) {
 	if h.opts.AuthMode == "both" {
 		route("POST /auth/tailscale/login", "tailscale", h.opts.OIDC.Logout)
 	}
+}
+
+// Only a configured direct peer may supply one client IP. Require the
+// proxy to overwrite incoming X-Forwarded-For rather than trusting a chain.
+func (h *handler) loginLimited(w http.ResponseWriter, r *http.Request) bool {
+	if peer, err := netip.ParseAddrPort(r.RemoteAddr); err == nil && slices.Contains(h.opts.OIDCTrustedProxies, peer.Addr().Unmap()) {
+		if values := r.Header.Values("X-Forwarded-For"); len(values) == 1 {
+			if ip, err := netip.ParseAddr(strings.TrimSpace(values[0])); err == nil && ip.Zone() == "" {
+				r = r.Clone(r.Context())
+				r.RemoteAddr = netip.AddrPortFrom(ip.Unmap(), 0).String()
+			}
+		}
+	}
+	return h.tooMany(w, r, h.limits.login)
 }
 
 func oidcLevel(id oidc.Identity) level {

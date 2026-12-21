@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -36,7 +37,7 @@ func eventLine(v *View, e api.Event) {
 	}
 	by := ""
 	if e.Actor != "" {
-		by = v.Paint(dim, "  by "+e.Actor)
+		by = v.Paint(dim, "  by "+cmp.Or(e.ActorName, e.Actor))
 		if e.Token != "" {
 			by += v.Paint(dim, " with the token "+e.Token)
 		}

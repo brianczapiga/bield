@@ -84,13 +84,15 @@ const (
 	heartbeatBurst = 20
 )
 
-// limits holds the limiters of the routes that machines call.
+// limits holds the limiters for machine requests and browser sign-in.
 type limits struct {
-	enroll, agent *limiter
+	enroll, agent, login *limiter
 }
 
 func newLimits() limits {
 	return limits{
+		// A single client can leave at most 40 transactions in the five-minute window.
+		login:  newLimiter(0.1, 10),
 		enroll: newLimiter(enrollRate, enrollBurst),
 		agent:  newLimiter(heartbeatRate, heartbeatBurst),
 	}

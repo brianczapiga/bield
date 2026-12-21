@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"sync"
 	"time"
@@ -40,9 +41,10 @@ const maxBody = 1 << 20
 // Options configures the handler returned by New.
 type Options struct {
 	// AuthMode defaults to tailscale. Both and oidc require OIDC and OIDCPublicURL.
-	AuthMode      string
-	OIDC          OIDCProvider
-	OIDCPublicURL string
+	AuthMode           string
+	OIDC               OIDCProvider
+	OIDCPublicURL      string
+	OIDCTrustedProxies []netip.Addr
 	// Version is reported by GET /api/health.
 	Version string
 	// UI holds the built web app. If it's nil, UI routes explain how to build it.

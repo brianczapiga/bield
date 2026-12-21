@@ -226,10 +226,11 @@ func (h *handler) allow(r route, next http.Handler) http.Handler {
 			ctx := context.WithValue(req.Context(), callerKey{}, c)
 			if c.session != nil {
 				var cancel context.CancelFunc
+				ctx = store.WithActorName(ctx, c.login(), c.actorName())
 				ctx, cancel = context.WithDeadline(ctx, c.session.id.Expires)
 				defer cancel()
-				if r.people && (strings.Contains(r.pattern, " /api/access") || strings.Contains(r.pattern, " /api/tokens")) {
-					h.deny(w, req, http.StatusForbidden, "Local role and API token management requires Tailscale sign-in")
+				if r.people && strings.Contains(r.pattern, " /api/access") {
+					h.deny(w, req, http.StatusForbidden, "Local role management requires Tailscale sign-in")
 					return
 				}
 			}

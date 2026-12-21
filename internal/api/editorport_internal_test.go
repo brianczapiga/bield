@@ -25,7 +25,7 @@ func TestEditorSessions(t *testing.T) {
 			mu     sync.Mutex
 			events []string
 		)
-		s := &editorSessions{log: func(k editorKey, opened bool) {
+		s := &editorSessions{log: func(k editorKey, _ string, opened bool) {
 			mu.Lock()
 			defer mu.Unlock()
 			what := "closed"

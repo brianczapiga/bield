@@ -64,7 +64,20 @@ func (h *handler) newToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	secret, t, err := h.opts.Store.NewToken(r.Context(), body.Name, role, callerOf(r).login(), now, now.AddDate(0, 0, days))
+	c := callerOf(r)
+	expires := now.AddDate(0, 0, days)
+	var session string
+	if c.session != nil {
+		session = c.session.id.SessionKey
+		if session == "" {
+			h.deny(w, r, http.StatusForbidden, "Sign in again to create an API token")
+			return
+		}
+		if end := c.session.id.Expires; end.Before(expires) {
+			expires = end
+		}
+	}
+	secret, t, err := h.opts.Store.NewSessionToken(r.Context(), body.Name, role, c.login(), session, now, expires)
 	switch {
 	case errors.Is(err, store.ErrTokenName):
 		h.writeJSON(w, r, http.StatusConflict, ErrorBody{
@@ -123,7 +136,7 @@ func (h *handler) apiToken(r *http.Request, t store.APIToken) APIToken {
 		out.RevokedAt, out.RevokedBy = &at, t.RevokedBy
 	}
 	if !out.Expired && !t.Revoked() {
-		if l, _ := h.tokenLevel(r.Context(), t); l >= viewers {
+		if l, _, _ := h.tokenLevel(r.Context(), t); l >= viewers {
 			out.ActsAs = (caller{level: l}).role()
 		}
 	}

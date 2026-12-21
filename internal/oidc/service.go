@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -38,6 +39,7 @@ var (
 
 type Identity struct {
 	Login, Name, Role string
+	SessionKey        string `json:"-"`
 	Expires           time.Time
 }
 
@@ -61,6 +63,7 @@ type Service struct {
 	aead     cipher.AEAD
 	now      func() time.Time
 	mu       sync.Mutex
+	ready    chan struct{}
 	pending  map[string]transaction
 	locks    [256]sync.Mutex
 }
@@ -78,10 +81,43 @@ func newService(ctx context.Context, cfg config.OIDC, store Sessions, client *ht
 	if err != nil {
 		return nil, err
 	}
-	ctx = oidc.ClientContext(ctx, client)
+	s := &Service{cfg: cfg, store: store, client: client, aead: aead, now: time.Now, pending: make(map[string]transaction), ready: make(chan struct{})}
+	go s.discover(oidc.ClientContext(ctx, client))
+	return s, nil
+}
+
+// Publish the complete provider once. Discovery never blocks monitoring or
+// creates a new retry loop for each browser request.
+func (s *Service) discover(ctx context.Context) {
+	for delay := time.Second; ctx.Err() == nil; delay = min(2*delay, time.Minute) {
+		err := s.configure(ctx)
+		if err == nil {
+			close(s.ready)
+			return
+		}
+		slog.WarnContext(ctx, "OIDC discovery unavailable", "error", err, "retry", delay)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+	}
+}
+
+func (s *Service) available() bool {
+	select {
+	case <-s.ready:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Service) configure(ctx context.Context) error {
+	cfg := s.cfg
 	p, err := oidc.NewProvider(ctx, cfg.Issuer)
 	if err != nil {
-		return nil, errors.New("OIDC discovery failed")
+		return errors.New("OIDC discovery failed")
 	}
 	endpoint := p.Endpoint()
 	var metadata struct {
@@ -89,7 +125,7 @@ func newService(ctx context.Context, cfg config.OIDC, store Sessions, client *ht
 		Methods []string `json:"token_endpoint_auth_methods_supported"`
 	}
 	if p.Claims(&metadata) != nil {
-		return nil, errors.New("invalid provider metadata")
+		return errors.New("invalid provider metadata")
 	}
 	// Auto-detection retries failed requests, including rate limits, with
 	// a second auth method. Discovery defaults to client_secret_basic.
@@ -99,21 +135,21 @@ func newService(ctx context.Context, cfg config.OIDC, store Sessions, client *ht
 	case slices.Contains(metadata.Methods, "client_secret_post"):
 		endpoint.AuthStyle = oauth2.AuthStyleInParams
 	default:
-		return nil, errors.New("OIDC provider does not support client secret authentication")
+		return errors.New("OIDC provider does not support client secret authentication")
 	}
 	for _, raw := range []string{endpoint.AuthURL, endpoint.TokenURL, metadata.Keys} {
 		u, err := url.Parse(raw)
 		if err != nil || u.Host == "" || u.User != nil || u.Scheme != "https" {
-			return nil, errors.New("invalid OIDC endpoint")
+			return errors.New("invalid OIDC endpoint")
 		}
 	}
 	scopes := []string{oidc.ScopeOpenID, "profile", "email"}
 	if cfg.OfflineAccessEnabled {
 		scopes = append(scopes, oidc.ScopeOfflineAccess)
 	}
-	return &Service{cfg: cfg, store: store, client: client, aead: aead, now: time.Now, pending: make(map[string]transaction),
-		oauth:    oauth2.Config{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, RedirectURL: cfg.PublicURL + "/auth/oidc/callback", Endpoint: endpoint, Scopes: scopes},
-		verifier: p.VerifierContext(ctx, &oidc.Config{ClientID: cfg.ClientID})}, nil
+	s.oauth = oauth2.Config{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, RedirectURL: cfg.PublicURL + "/auth/oidc/callback", Endpoint: endpoint, Scopes: scopes}
+	s.verifier = p.VerifierContext(ctx, &oidc.Config{ClientID: cfg.ClientID})
+	return nil
 }
 
 func cookie(name, value string, expiry time.Time) *http.Cookie {
@@ -134,6 +170,10 @@ func local(raw string) string {
 
 func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if !s.available() {
+		failure(w, ErrTemporary)
+		return
+	}
 	state := rand.Text()
 	now := s.now()
 	tx := transaction{browser: rand.Text(), nonce: rand.Text(), verifier: oauth2.GenerateVerifier(), path: local(r.URL.Query().Get("return_to")), expires: now.Add(transactionTTL)}
@@ -175,8 +215,12 @@ func failure(w http.ResponseWriter, err error) {
 }
 
 func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cache-Control", "no-store")
+	if !s.available() {
+		failure(w, ErrTemporary)
+		return
+	}
 	q := r.URL.Query()
 	c, err := r.Cookie(transactionCookie)
 	state := q.Get("state")

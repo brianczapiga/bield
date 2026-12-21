@@ -385,13 +385,14 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	// Notifications go out through the node too, so a channel can send to a
 	// server on the tailnet as well as to one on the internet.
 	notifier := notify.NewDispatcher(notify.Options{
-		Store:    st,
-		Open:     engine.Open,
-		Settings: prefs,
-		AppURL:   res.url,
-		Env:      notify.NewEnv(node.Dial),
-		Changed:  feed.Poke,
-		Logger:   logger,
+		Store:         st,
+		Open:          engine.Open,
+		Settings:      prefs,
+		AppURL:        res.url,
+		OIDCPublicURL: cfg.OIDC.PublicURL,
+		Env:           notify.NewEnv(node.Dial),
+		Changed:       feed.Poke,
+		Logger:        logger,
 	})
 	// The app checks requests against Bield's own names, from the first status.
 	select {
@@ -405,9 +406,10 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	wg.Go(func() { remote.Run(ctx) })
 	stopping := make(chan struct{})
 	app := srvs.start(api.New(api.Options{
-		AuthMode:      cmp.Or(cfg.OIDC.Mode, "tailscale"),
-		OIDC:          provider,
-		OIDCPublicURL: cfg.OIDC.PublicURL,
+		AuthMode:           cmp.Or(cfg.OIDC.Mode, "tailscale"),
+		OIDC:               provider,
+		OIDCPublicURL:      cfg.OIDC.PublicURL,
+		OIDCTrustedProxies: cfg.OIDC.TrustedProxies,
 
 		Version:  buildVersion(),
 		UI:       ui,

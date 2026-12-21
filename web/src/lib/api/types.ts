@@ -2384,6 +2384,10 @@ export interface Event {
    */
   actor?: string;
   /**
+   * ActorName is the display name when the action was taken.
+   */
+  actor_name?: string;
+  /**
    * Via is how the actor's request reached Bield when it wasn't the web app:
    * ViaCLI for the command line and ViaMCP for bield mcp. It's what the
    * client says in its User-Agent, so it labels the event and proves nothing.

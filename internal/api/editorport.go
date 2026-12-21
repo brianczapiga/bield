@@ -97,11 +97,21 @@ func (h *handler) editorPort(accessID string) http.Handler {
 			http.Error(w, "VS Code isn't installed on this machine any more", http.StatusNotFound)
 			return
 		}
-		if !ownHost(self, r.Host) || portOf(r.Host) != ed.Port {
+		origin := schemeOf(r) + "://" + r.Host
+		allowed := ownHost(self, r.Host)
+		if h.oidcEnabled() {
+			expected := h.editorOrigin(r, ed.Port)
+			if expected != "" && strings.EqualFold(expected, "https://"+r.Host) {
+				allowed = true
+				origin = expected
+			} else if h.opts.AuthMode == "oidc" {
+				allowed = false
+			}
+		}
+		if !allowed || portOf(r.Host) != ed.Port {
 			http.Error(w, "Bield only answers to its own name on the tailnet", http.StatusMisdirectedRequest)
 			return
 		}
-		origin := schemeOf(r) + "://" + r.Host
 		if why := editorCrossSite(r, origin); why != "" {
 			http.Error(w, why, http.StatusForbidden)
 			return
@@ -238,6 +248,9 @@ func (h *handler) editorUnreachable(w http.ResponseWriter, r *http.Request, acce
 // devicePageURL returns the address of a device's page in Bield.
 func (h *handler) devicePageURL(deviceID string) string {
 	base := h.opts.AppURL
+	if h.oidcEnabled() {
+		base = h.opts.OIDCPublicURL
+	}
 	if base == "" {
 		return ""
 	}
@@ -501,13 +514,14 @@ type editorSessions struct {
 	conns map[*editorConn]struct{}
 	open  map[editorKey]*editorSession
 	// log writes a line in the activity log about an admin and an editor.
-	log func(k editorKey, opened bool)
+	log func(k editorKey, name string, opened bool)
 }
 
 type editorKey struct{ accessID, login string }
 
 type editorSession struct {
-	conns int
+	actorName string
+	conns     int
 	// closing logs the close when it fires, unless the admin connects
 	// again first.
 	closing *time.Timer
@@ -542,7 +556,7 @@ func (s *editorSessions) add(accessID string, c caller, conn net.Conn) net.Conn 
 	opened := sess == nil
 	switch {
 	case opened:
-		sess = &editorSession{}
+		sess = &editorSession{actorName: c.actorName()}
 		s.open[k] = sess
 	case sess.closing != nil:
 		sess.closing.Stop()
@@ -552,7 +566,7 @@ func (s *editorSessions) add(accessID string, c caller, conn net.Conn) net.Conn 
 	s.mu.Unlock()
 	if opened {
 		// Before the WebSocket is used, so the open is logged before its close.
-		s.log(k, true)
+		s.log(k, c.actorName(), true)
 	}
 	return ec
 }
@@ -576,7 +590,7 @@ func (s *editorSessions) remove(c *editorConn) {
 		}
 		delete(s.open, c.key)
 		s.mu.Unlock()
-		s.log(c.key, false)
+		s.log(c.key, sess.actorName, false)
 	})
 }
 
@@ -642,7 +656,7 @@ func (s *editorSessions) stop() {
 		if sess.closing != nil {
 			sess.closing.Stop()
 		}
-		s.log(k, false)
+		s.log(k, sess.actorName, false)
 	}
 }
 
@@ -676,14 +690,14 @@ func (h *handler) watchEditors(stopping <-chan struct{}) {
 
 // logEditorSession writes the line in the activity log for an admin who
 // opened or closed an editor.
-func (h *handler) logEditorSession(k editorKey, opened bool) {
+func (h *handler) logEditorSession(k editorKey, actorName string, opened bool) {
 	deviceID := h.opts.Editors.DeviceID(k.accessID)
 	name := h.deviceNameNow(deviceID)
 	msg := "Closed VS Code on " + name
 	if opened {
 		msg = "Opened VS Code on " + name
 	}
-	h.addEvent(context.Background(), store.Event{Kind: string(EventKindEditor), DeviceID: deviceID, Actor: k.login, Message: msg})
+	h.addEvent(context.Background(), store.Event{Kind: string(EventKindEditor), DeviceID: deviceID, Actor: k.login, ActorName: actorName, Message: msg})
 }
 
 // deviceNameNow returns a device's name, as deviceName does, for code that

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -20,6 +21,7 @@ type OIDC struct {
 	ClientSecret                 string
 	PublicURL                    string
 	GroupsClaim                  string
+	TrustedProxies               []netip.Addr
 	DefaultRole                  string
 	SessionTTL                   time.Duration
 	OfflineAccessEnabled         bool
@@ -55,6 +57,11 @@ func parseOIDC(getenv func(string) string) (OIDC, error) {
 	}
 	if strings.TrimSpace(c.ClientID) == "" || strings.TrimSpace(c.ClientSecret) == "" {
 		return OIDC{}, errors.New("set BIELD_OIDC_CLIENT_ID and BIELD_OIDC_CLIENT_SECRET")
+	}
+	if raw := get("TRUSTED_PROXIES"); raw != "" {
+		if json.Unmarshal([]byte(raw), &c.TrustedProxies) != nil || c.TrustedProxies == nil || slices.ContainsFunc(c.TrustedProxies, func(ip netip.Addr) bool { return !ip.IsValid() || ip.Zone() != "" || ip.Is4In6() }) {
+			return OIDC{}, errors.New("BIELD_OIDC_TRUSTED_PROXIES must be a JSON array of IP addresses")
+		}
 	}
 	var err error
 	c.TokenEncryptionKey, err = base64.StdEncoding.DecodeString(get("TOKEN_ENCRYPTION_KEY"))

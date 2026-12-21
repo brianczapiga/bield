@@ -59,6 +59,7 @@ Only members of `/operators` can sign in with this configuration. To give anothe
 | --- | --- |
 | `BIELD_AUTH_MODE` | `tailscale` (default), `oidc` for OIDC alone, or `both` to offer a choice. Demo mode only supports the default. |
 | `BIELD_OIDC_PUBLIC_URL` | HTTPS origin of the dashboard, without a path. Open this address to sign in. |
+| `BIELD_OIDC_TRUSTED_PROXIES` | Optional JSON array of direct proxy IP addresses, for example `["100.64.0.5"]`. Only these peers can supply a single client IP for login limits. Configure the proxy to overwrite `X-Forwarded-For` with the connection address. |
 | `BIELD_OIDC_ISSUER` | Exact HTTPS issuer, including any realm path. |
 | `BIELD_OIDC_CLIENT_ID`, `BIELD_OIDC_CLIENT_SECRET` | Bield's client credentials. |
 | `BIELD_OIDC_TOKEN_ENCRYPTION_KEY` | A persistent base64-encoded 32-byte key. Generate it once with `openssl rand -base64 32`. Keep it separate from the database and its backups. Changing it invalidates stored sessions. |
@@ -72,6 +73,10 @@ Only members of `/operators` can sign in with this configuration. To give anothe
 Match group names exactly, including case and any leading slash. Subjects are the issuer's `sub` values. Email addresses and tailnet ownership never grant an OIDC role. Make sure the provider includes the configured groups in ID tokens at sign-in and renewal.
 
 Bield still joins the tailnet. For a reverse proxy, use `oidc` so the proxy machine's Tailscale identity cannot grant dashboard access. Forward the original host and WebSocket upgrades over the tailnet to the application listener. Keep the setup page private. A proxy makes Bield reachable by anyone who can reach that proxy, including clients with API tokens. Restrict access accordingly.
+
+Browser navigation to the native name redirects to the configured public URL. Alert links use that URL too. For VS Code, serve HTTPS on the same public hostname at each configured editor port. Forward that port to the matching listener with the original Host (including port), cookies and WebSocket upgrades. Each editor needs its own origin.
+
+Login allows a burst of ten attempts per client IP and refills one attempt every ten seconds. Without a trusted proxy setting, users sharing a proxy share its limit. If discovery is unavailable at startup, monitoring continues while Bield retries after one second, doubling the delay up to one minute.
 
 The provider can end a session early. At the session deadline the browser starts authorization again, which may be automatic if the provider still has a sign-in session. Signing out of Bield ends the local session.
 

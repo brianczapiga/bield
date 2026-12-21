@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
@@ -116,6 +117,11 @@ func TestProvider(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		select {
+		case <-s.ready:
+		case <-time.After(5 * time.Second):
+			t.Fatal("provider not ready")
+		}
 		s.now = func() time.Time { return now }
 		return s
 	}
@@ -202,8 +208,19 @@ func TestProvider(t *testing.T) {
 	}
 	now = time.Now()
 	req = signin("ok", http.StatusSeeOther)
+	maker, err := s.Authenticate(req)
+	if err != nil || maker.SessionKey == "" {
+		t.Fatal("no session key", err)
+	}
+	if delegated, err := s.Session(t.Context(), maker.SessionKey); err != nil || delegated.Login != maker.Login {
+		t.Fatal("delegated identity", err)
+	}
 	w := httptest.NewRecorder()
 	s.Logout(w, req)
+	if _, err := s.Session(t.Context(), maker.SessionKey); !errors.Is(err, ErrLoginRequired) {
+		t.Fatal("delegation survived logout")
+	}
+
 	if w.Code != http.StatusNoContent || len(store) != 0 {
 		t.Fatal("logout")
 	}
@@ -254,4 +271,40 @@ func TestRefreshWithoutClaims(t *testing.T) {
 	if err := s.update(t.Context(), &g, tok); !errors.Is(err, ErrLoginRequired) {
 		t.Fatalf("groups: %v", err)
 	}
+}
+
+type discoveryTransport func(*http.Request) (*http.Response, error)
+
+func (f discoveryTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestDiscoveryRecovery(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var attempts atomic.Int32
+		client := &http.Client{Transport: discoveryTransport(func(r *http.Request) (*http.Response, error) {
+			if attempts.Add(1) <= 2 {
+				return nil, ErrTemporary
+			}
+			w := httptest.NewRecorder()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.WriteString(`{"issuer":"https://id.test","authorization_endpoint":"https://id.test/auth","token_endpoint":"https://id.test/token","jwks_uri":"https://id.test/keys"}`)
+			return w.Result(), nil
+		})}
+		s, err := newService(t.Context(), config.OIDC{Issuer: "https://id.test", TokenEncryptionKey: make([]byte, 32)}, memory{}, client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			wait             time.Duration
+			attempts, status int
+		}{{0, 1, 503}, {time.Second, 2, 503}, {time.Second, 2, 503}, {time.Second, 3, 302}} {
+			time.Sleep(tc.wait)
+			synctest.Wait()
+			w := httptest.NewRecorder()
+			s.Login(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
+			if int(attempts.Load()) != tc.attempts || w.Code != tc.status || w.Code == 503 && w.Header().Get("Retry-After") == "" {
+				t.Fatalf("attempts=%d status=%d", attempts.Load(), w.Code)
+			}
+		}
+	})
 }

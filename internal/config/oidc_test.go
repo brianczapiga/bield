@@ -50,6 +50,7 @@ func TestOIDCConfig(t *testing.T) {
 	delete(env, "BIELD_OIDC_ADMIN_GROUPS")
 	for k, v := range map[string]string{
 		"AUTH_MODE":                 "automatic",
+		"OIDC_TRUSTED_PROXIES":      `["bad"]`,
 		"OIDC_ISSUER":               "",
 		"OIDC_SESSION_TTL":          "0",
 		"OIDC_DEFAULT_ROLE":         "owner",

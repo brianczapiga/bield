@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/manasseh-fikadu/bield/internal/oidc"
 	"github.com/manasseh-fikadu/bield/internal/store"
 	"github.com/manasseh-fikadu/bield/internal/tailnet"
 )
@@ -44,7 +45,8 @@ type caller struct {
 	node, device string
 	// token is the API token the request came with, if it came with one.
 	// who is nil then, since the token speaks for the caller, not Tailscale.
-	token *store.APIToken
+	token          *store.APIToken
+	tokenMakerName string
 	// level is anyone, viewers or admins. guard always sets it, so a request
 	// that skipped guard has noLevel and can't use any route.
 	level level
@@ -83,6 +85,13 @@ func (c caller) login() string {
 // actorKey tells callers apart for the activity log: two callers with the
 // same login are one unless one of them came with an API token.
 func (c caller) actorKey() string { return c.login() + "\x00" + c.tokenName() }
+
+func (c caller) actorName() string {
+	if c.session != nil {
+		return printable(c.session.id.Name)
+	}
+	return c.tokenMakerName
+}
 
 // tokenName returns the name of the caller's API token, or "".
 func (c caller) tokenName() string {
@@ -126,6 +135,13 @@ func (h *handler) guard(next http.Handler) http.Handler {
 		public := h.publicURL(r.Context())
 		if !h.opts.Demo && !ownHost(self, r.Host) && !publicHost(public, r.Host) {
 			h.deny(w, r, http.StatusMisdirectedRequest, "Bield only answers to its own name on the tailnet")
+			return
+		}
+		if h.oidcEnabled() && public != nil && !publicHost(public, r.Host) && dashboardNavigation(r) {
+			target := *public
+			target.Path, target.RawPath, target.RawQuery = r.URL.Path, r.URL.RawPath, r.URL.RawQuery
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, target.String(), http.StatusFound)
 			return
 		}
 		// A TLS-terminating proxy serves the configured HTTPS origin even
@@ -173,6 +189,7 @@ func (h *handler) guard(next http.Handler) http.Handler {
 		ctx := store.WithVia(context.WithValue(r.Context(), callerKey{}, c), viaOf(r))
 		if c.token != nil {
 			ctx = store.WithToken(ctx, c.token.Name)
+			ctx = store.WithActorName(ctx, c.login(), c.actorName())
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -248,7 +265,7 @@ func (h *handler) identifyToken(ctx context.Context, peer caller, secret string)
 		return caller{}, http.StatusServiceUnavailable, "Bield couldn't check this API token"
 	}
 	c := caller{node: peer.node, device: peer.device, token: &tok}
-	c.level, c.reason = h.tokenLevel(ctx, tok)
+	c.level, c.reason, c.tokenMakerName = h.tokenLevel(ctx, tok)
 	if !tok.LastUsedAt.After(now.Add(-time.Minute)) {
 		if err := h.opts.Store.TouchToken(ctx, tok.ID, c.node, now); err != nil && ctx.Err() == nil {
 			h.log.Warn("note an API token's use", "token", tok.Name, "error", err)
@@ -261,14 +278,26 @@ func (h *handler) identifyToken(ctx context.Context, peer caller, secret string)
 // it isn't the token's own: the lower of the token's role and its maker's.
 // The maker's role is the one they were given, not the viewer's role that
 // anyone on the tailnet may have, so a person who is removed takes their
-// tokens with them whoever can view Bield.
-func (h *handler) tokenLevel(ctx context.Context, tok store.APIToken) (level, string) {
-	if strings.HasPrefix(tok.CreatedBy, "oidc:") {
-		return anyone, ReasonTokenMakerHasNoRole
-	}
+// tokens with them whoever can view Bield. For an OIDC maker, also return
+// the display name on the issuing session for the activity log.
+func (h *handler) tokenLevel(ctx context.Context, tok store.APIToken) (level, string, string) {
 	own := viewers
 	if tok.Role == store.Admin {
 		own = admins
+	}
+	if tok.OIDCSession != "" || strings.HasPrefix(tok.CreatedBy, "oidc:") {
+		if !h.oidcEnabled() || tok.OIDCSession == "" {
+			return anyone, ReasonTokenMakerHasNoRole, ""
+		}
+		id, err := h.opts.OIDC.Session(ctx, tok.OIDCSession)
+		if errors.Is(err, oidc.ErrTemporary) || errors.Is(err, oidc.ErrConfiguration) {
+			return anyone, ReasonRoleLookupFailed, ""
+		}
+		maker := oidcLevel(id)
+		if err != nil || id.Login != tok.CreatedBy || maker == anyone {
+			return anyone, ReasonTokenMakerHasNoRole, ""
+		}
+		return min(own, maker), "", printable(id.Name)
 	}
 	role, err := h.opts.Store.OwnRole(ctx, tok.CreatedBy)
 	var maker level
@@ -277,15 +306,15 @@ func (h *handler) tokenLevel(ctx context.Context, tok store.APIToken) (level, st
 		if ctx.Err() == nil {
 			h.log.Error("look up an API token's maker's role", "login", tok.CreatedBy, "error", err)
 		}
-		return anyone, ReasonRoleLookupFailed
+		return anyone, ReasonRoleLookupFailed, ""
 	case role == store.Admin:
 		maker = admins
 	case role == store.Viewer:
 		maker = viewers
 	default:
-		return anyone, ReasonTokenMakerHasNoRole
+		return anyone, ReasonTokenMakerHasNoRole, ""
 	}
-	return min(own, maker), ""
+	return min(own, maker), "", ""
 }
 
 // levelNow returns the level c has now, for a response that outlives the
@@ -313,7 +342,7 @@ func (h *handler) levelNow(ctx context.Context, c caller) (level, error) {
 	case err != nil:
 		return anyone, err
 	}
-	l, reason := h.tokenLevel(ctx, tok)
+	l, reason, _ := h.tokenLevel(ctx, tok)
 	if reason == ReasonRoleLookupFailed {
 		return anyone, errors.New("look up an API token's maker's role")
 	}

@@ -1630,6 +1630,8 @@ type Event struct {
 	DeviceID string `json:"deviceId,omitempty"`
 	// Actor is the login of who did it, if someone did. Only admins get it.
 	Actor string `json:"actor,omitempty" bield:"secret"`
+	// ActorName is the display name when the action was taken.
+	ActorName string `json:"actor_name,omitempty" bield:"secret"`
 	// Via is how the actor's request reached Bield when it wasn't the web app:
 	// ViaCLI for the command line and ViaMCP for bield mcp. It's what the
 	// client says in its User-Agent, so it labels the event and proves nothing.

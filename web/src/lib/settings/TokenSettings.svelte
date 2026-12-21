@@ -9,6 +9,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { ApiError, getTokens, revokeToken } from '#lib/api/client.js';
 	import { RoleAdmin, type APIToken, type SettingsView } from '#lib/api/types.js';
 	import { roleLabel } from '#lib/access.js';
@@ -70,7 +71,11 @@
 
 	/** The hub's clock, as of its latest snapshot. */
 	const now = $derived(live.snapshot ? Date.parse(live.snapshot.generatedAt) : Date.now());
-	const hubUrl = $derived(view.settings.general.publicUrl || location.origin);
+	const hubUrl = $derived(
+		page.data.me?.auth_method === 'oidc'
+			? location.origin
+			: view.settings.general.publicUrl || location.origin
+	);
 	const names = $derived(tokens?.map((t) => t.name) ?? []);
 
 	let makeOpen = $state(false);

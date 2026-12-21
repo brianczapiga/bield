@@ -46,9 +46,10 @@ type APIToken struct {
 	// is lower now.
 	Role Role
 	// CreatedBy is the login of the admin who made it.
-	CreatedBy string
-	CreatedAt time.Time
-	ExpiresAt time.Time
+	CreatedBy   string
+	OIDCSession string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
 	// LastUsedAt is when the token was last used, to the minute, or zero.
 	LastUsedAt time.Time
 	// LastUsedNode is the node ID of the machine it was last used from, if
@@ -71,18 +72,23 @@ func (t APIToken) Expired(now time.Time) bool { return !now.Before(t.ExpiresAt) 
 // keep, and what it does keep. It returns ErrTokenName if another token has
 // the name, whatever its case, even one that was revoked.
 func (s *Store) NewToken(ctx context.Context, name string, role Role, by string, now, expires time.Time) (string, APIToken, error) {
+	return s.NewSessionToken(ctx, name, role, by, "", now, expires)
+}
+
+// NewSessionToken binds a token to its maker's OIDC session when present.
+func (s *Store) NewSessionToken(ctx context.Context, name string, role Role, by, session string, now, expires time.Time) (string, APIToken, error) {
 	if role != Admin && role != Viewer {
 		return "", APIToken{}, fmt.Errorf("unknown role %q", role)
 	}
 	secret := TokenPrefix + rand.Text()
 	t := APIToken{
-		Name: name, Hint: secret[len(secret)-tokenHintLen:], Role: role, CreatedBy: by,
+		Name: name, Hint: secret[len(secret)-tokenHintLen:], Role: role, CreatedBy: by, OIDCSession: session,
 		CreatedAt: time.UnixMilli(now.UnixMilli()), ExpiresAt: time.UnixMilli(expires.UnixMilli()),
 	}
 	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO api_tokens (name, token_hash, hint, role, created_by, created_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		t.Name, hash(secret), t.Hint, string(t.Role), t.CreatedBy, t.CreatedAt.UnixMilli(), t.ExpiresAt.UnixMilli()).Scan(&t.ID)
+		INSERT INTO api_tokens (name, token_hash, hint, role, created_by, created_at, expires_at,oidc_session)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		t.Name, hash(secret), t.Hint, string(t.Role), t.CreatedBy, t.CreatedAt.UnixMilli(), t.ExpiresAt.UnixMilli(), session).Scan(&t.ID)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed: api_tokens.name") {
 			return "", APIToken{}, ErrTokenName
@@ -95,7 +101,7 @@ func (s *Store) NewToken(ctx context.Context, name string, role Role, by string,
 // tokenColumns are the columns scanToken reads, in order.
 //
 //nolint:gosec // G101: column names, not a credential.
-const tokenColumns = "id, name, hint, role, created_by, created_at, expires_at, last_used_at, last_used_node, revoked_at, revoked_by"
+const tokenColumns = "id, name, hint, role, created_by, created_at, expires_at, last_used_at, last_used_node, revoked_at, revoked_by, oidc_session"
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -106,7 +112,7 @@ func scanToken(row scanner) (APIToken, error) {
 		lastUsed, revoked sql.NullInt64
 		lastNode, revoker sql.NullString
 	)
-	if err := row.Scan(&t.ID, &t.Name, &t.Hint, &t.Role, &t.CreatedBy, &created, &expires, &lastUsed, &lastNode, &revoked, &revoker); err != nil {
+	if err := row.Scan(&t.ID, &t.Name, &t.Hint, &t.Role, &t.CreatedBy, &created, &expires, &lastUsed, &lastNode, &revoked, &revoker, &t.OIDCSession); err != nil {
 		return APIToken{}, err
 	}
 	t.CreatedAt, t.ExpiresAt = time.UnixMilli(created), time.UnixMilli(expires)

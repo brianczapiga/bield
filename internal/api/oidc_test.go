@@ -2,7 +2,10 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +24,12 @@ type testOIDC struct {
 func (*testOIDC) Login(w http.ResponseWriter, _ *http.Request)    { w.WriteHeader(http.StatusFound) }
 func (*testOIDC) Callback(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusFound) }
 func (*testOIDC) Logout(w http.ResponseWriter, _ *http.Request)   { w.WriteHeader(http.StatusNoContent) }
+func (p *testOIDC) Session(_ context.Context, key string) (oidc.Identity, error) {
+	if key == "" || key != p.id.SessionKey {
+		return oidc.Identity{}, oidc.ErrLoginRequired
+	}
+	return p.id, p.err
+}
 func (p *testOIDC) Authenticate(r *http.Request) (oidc.Identity, error) {
 	if _, err := r.Cookie(oidc.SessionCookie); err != nil {
 		return oidc.Identity{}, oidc.ErrLoginRequired
@@ -83,7 +92,7 @@ func TestOIDCDashboard(t *testing.T) {
 	if rec := serve(h, req("GET", "/api/access")); rec.Code != 200 {
 		t.Fatal(rec.Code)
 	}
-	for _, r := range []*http.Request{req("POST", "/api/tokens"), req("PATCH", "/api/access"), req("DELETE", "/api/access/users/alice")} {
+	for _, r := range []*http.Request{req("PATCH", "/api/access"), req("DELETE", "/api/access/users/alice")} {
 		if rec := serve(h, r); rec.Code != 403 {
 			t.Fatal(r.URL.Path, rec.Code)
 		}
@@ -155,6 +164,145 @@ func TestOIDCBoth(t *testing.T) {
 			}
 		} else if rec := serve(h, r); rec.Code != 401 || !strings.Contains(rec.Body.String(), tt.code) {
 			t.Fatal(rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestOIDCNativeNavigation(t *testing.T) {
+	t.Parallel()
+	const public = "https://ui.example.org:9443"
+	h := api.New(withTailnet(t, testTailnet(), api.Options{AuthMode: "oidc", OIDC: &testOIDC{}, OIDCPublicURL: public}))
+	for _, tc := range []struct {
+		path   string
+		status int
+	}{
+		{"/alerts?alert=3", 302}, {"/auth/oidc/login?return_to=%2Fdevices", 302}, {"/auth/oidc/callback?code=test", 421}, {"/api/me", 401}, {"/api/health", 200},
+	} {
+		r := newRequest(t, "GET", tc.path, laptopIP)
+		r.Header.Set("Accept", "text/html")
+		rec := serve(h, r)
+		if rec.Code != tc.status || tc.status == 302 && rec.Header().Get("Location") != public+tc.path {
+			t.Errorf("%s: %d %s", tc.path, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	r := newRequest(t, "GET", "/", laptopIP)
+	r.Host = "untrusted.example.org"
+	r.Header.Set("Sec-Fetch-Mode", "navigate")
+	if rec := serve(h, r); rec.Code != 421 {
+		t.Fatal(rec.Code)
+	}
+}
+
+func TestOIDCLoginLimits(t *testing.T) {
+	t.Parallel()
+	h := api.New(withTailnet(t, testTailnet(), api.Options{AuthMode: "oidc", OIDC: &testOIDC{}, OIDCPublicURL: "https://" + bieldHost, OIDCTrustedProxies: []netip.Addr{phoneIP}}))
+	login := func(peer netip.Addr, ip string, want int) {
+		t.Helper()
+		r := newRequest(t, "GET", "/auth/oidc/login", peer)
+		r.Header.Set("X-Forwarded-For", ip)
+		rec := serve(h, r)
+		if rec.Code != want || want == 429 && (rec.Header().Get("Retry-After") == "" || rec.Header().Get("Set-Cookie") != "") {
+			t.Fatalf("%s %s: %d", peer, ip, rec.Code)
+		}
+	}
+	for i := range 10 {
+		login(laptopIP, "192.0.2."+strconv.Itoa(i), 302)
+		login(phoneIP, "192.0.2.40", 302)
+	}
+	login(laptopIP, "192.0.2.99", 429)
+	login(phoneIP, "192.0.2.40", 429)
+	login(phoneIP, "192.0.2.41", 302)
+}
+
+func TestOIDCTokenAndActivity(t *testing.T) {
+	t.Parallel()
+	p := &testOIDC{id: oidc.Identity{Login: "oidc:user", Name: "Ada", Role: "viewer", SessionKey: "digest", Expires: time.Now().Add(time.Hour)}}
+	h := api.New(withTailnet(t, testTailnet(), api.Options{AuthMode: "oidc", OIDC: p, OIDCPublicURL: "https://" + bieldHost}))
+	browser := func(method, path, body string) *http.Request {
+		r := newRequestBody(t, method, path, laptopIP, strings.NewReader(body))
+		r.Header.Set("Cookie", oidc.SessionCookie+"=session")
+		return r
+	}
+	const body = `{"name":"cli","role":"admin"}`
+	if rec := serve(h, browser("POST", "/api/tokens", body)); rec.Code != 403 {
+		t.Fatal(rec.Code)
+	}
+	p.id.Role = "admin"
+	rec := serve(h, browser("POST", "/api/tokens", body))
+	var made api.NewAPITokenResult
+	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &made) != nil || made.Secret == "" || made.Token.ExpiresAt.After(p.id.Expires) || strings.Contains(rec.Body.String(), "digest") {
+		t.Fatalf("make token: %d", rec.Code)
+	}
+	p.id.Name = "Grace"
+	rec = serve(h, browser("GET", "/api/events", ""))
+	var events api.EventList
+	if json.Unmarshal(rec.Body.Bytes(), &events) != nil || len(events.Events) == 0 || events.Events[0].Actor != p.id.Login || events.Events[0].ActorName != "Ada" {
+		t.Fatalf("events: %s", rec.Body)
+	}
+	check := func(path string, want int) {
+		t.Helper()
+		rec := withToken(t, h, "GET", path, laptopIP, made.Secret, "")
+		if rec.Code != want {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+	check("/api/access", 200)
+	check("/api/tokens", 403)
+	p.id.Role = "viewer"
+	check("/api/access", 403)
+	check("/api/snapshot", 200)
+	p.err = oidc.ErrTemporary
+	check("/api/snapshot", 503)
+	p.err = oidc.ErrLoginRequired
+	check("/api/snapshot", 403)
+	p.err = nil
+	p.id.Role = "admin"
+	if rec := serve(h, browser("DELETE", "/api/tokens/"+jsonInt(made.Token.ID), "")); rec.Code >= 300 {
+		t.Fatal(rec.Code)
+	}
+	check("/api/snapshot", 401)
+}
+
+func TestOIDCProxyEditor(t *testing.T) {
+	t.Parallel()
+	e := newEditorEnv(t)
+	p := &testOIDC{id: oidc.Identity{Login: "oidc:user", Role: "admin", Expires: time.Now().Add(time.Hour)}}
+	e.opts.AuthMode, e.opts.OIDC, e.opts.OIDCPublicURL = "oidc", p, "https://ui.example.org"
+	// Keep the fixture handler for installing the fake editor only.
+	dashboard := api.New(e.opts)
+	if !e.install(t).OK {
+		t.Fatal("install")
+	}
+	const cookie = oidc.SessionCookie + "=session"
+	for _, method := range []string{"GET", "POST"} {
+		path := "/api/devices/laptop/editor"
+		if method == "POST" {
+			path += "/start"
+		}
+		r := newRequestBody(t, method, path, laptopIP, strings.NewReader(""))
+		r.Host = "ui.example.org"
+		r.Header.Set("Cookie", cookie)
+		rec := serve(dashboard, r)
+		var open api.EditorOpen
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &open) != nil || open.URL != "https://ui.example.org:4710" {
+			t.Fatalf("%s: %d %s", method, rec.Code, rec.Body)
+		}
+	}
+	for _, tc := range []struct {
+		host, origin string
+		want         int
+	}{
+		{"ui.example.org:4710", "", 200}, {"ui.example.org:4711", "", 421}, {"other.example.org:4710", "", 421}, {"ui.example.org:4710", "https://ui.example.org", 403},
+	} {
+		r := portRequest(t, "GET", "http://bield.example.ts.net:4710/", map[string]string{"Cookie": cookie})
+		r.Host = tc.host
+		if tc.origin != "" {
+			r.Header.Set("Connection", "Upgrade")
+			r.Header.Set("Upgrade", "websocket")
+			r.Header.Set("Origin", tc.origin)
+		}
+		if code, b := e.doPort(t, laptopIP, r); code != tc.want || code == 200 && !strings.Contains(b, `cookie ""`) {
+			t.Fatalf("%s %d %s", tc.host, code, b)
 		}
 	}
 }

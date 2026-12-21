@@ -36,7 +36,7 @@
 			{ value: 'inference', label: 'Inference' },
 			{ value: 'access', label: 'Access' },
 			{ value: 'tokens', label: 'API tokens' }
-		].filter((t) => local || (t.value !== 'access' && t.value !== 'tokens'))
+		].filter((t) => local || t.value !== 'access')
 	);
 
 	const tab = $derived.by(() => {
@@ -99,8 +99,8 @@
 		<TabPanel value="inference"><InferenceSettings {view} onsaved={saved} /></TabPanel>
 		{#if local}
 			<TabPanel value="access"><AccessSettings {view} /></TabPanel>
-			<TabPanel value="tokens"><TokenSettings {view} /></TabPanel>
 		{/if}
+		<TabPanel value="tokens"><TokenSettings {view} /></TabPanel>
 	</Tabs>
 {:else if failure}
 	<Card>
