@@ -59,6 +59,7 @@ const (
 
 // Config holds the hub's settings.
 type Config struct {
+	OIDC OIDC
 	// Tailscale is how Bield joins the tailnet: Embedded or Host.
 	Tailscale string
 	// Hostname is the embedded node's name on the tailnet.
@@ -189,6 +190,14 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 		return Config{}, fmt.Errorf("editor ports: %w", err)
 	}
 	cfg.EditorPorts = ports
+	cfg.OIDC, err = parseOIDC(getenv)
+	if err != nil {
+		return Config{}, err
+	}
+	if cfg.Demo && cfg.OIDC.Mode != "" {
+		return Config{}, errors.New("demo mode cannot use OIDC")
+	}
+
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
 	}

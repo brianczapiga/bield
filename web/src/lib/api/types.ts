@@ -20,12 +20,16 @@ export interface Health {
  * ErrorBody is the body of every API error response.
  */
 export interface ErrorBody {
+  code?: string;
+  auth_mode?: string;
   error: string;
 }
 /**
  * Me is the response to GET /api/me: who Bield thinks is asking.
  */
 export interface Me {
+  auth_mode?: string;
+  auth_method?: string;
   /**
    * SignedIn is false for an anonymous caller.
    */

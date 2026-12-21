@@ -25,16 +25,19 @@
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 
-	const tabs = [
-		{ value: 'general', label: 'General' },
-		{ value: 'alerts', label: 'Alerts' },
-		{ value: 'notifications', label: 'Notifications' },
-		{ value: 'units', label: 'Watched units' },
-		{ value: 'retention', label: 'Retention' },
-		{ value: 'inference', label: 'Inference' },
-		{ value: 'access', label: 'Access' },
-		{ value: 'tokens', label: 'API tokens' }
-	];
+	const local = $derived(page.data.me?.auth_method !== 'oidc');
+	const tabs = $derived(
+		[
+			{ value: 'general', label: 'General' },
+			{ value: 'alerts', label: 'Alerts' },
+			{ value: 'notifications', label: 'Notifications' },
+			{ value: 'units', label: 'Watched units' },
+			{ value: 'retention', label: 'Retention' },
+			{ value: 'inference', label: 'Inference' },
+			{ value: 'access', label: 'Access' },
+			{ value: 'tokens', label: 'API tokens' }
+		].filter((t) => local || (t.value !== 'access' && t.value !== 'tokens'))
+	);
 
 	const tab = $derived.by(() => {
 		const t = page.url.searchParams.get('tab');
@@ -94,8 +97,10 @@
 		<TabPanel value="units"><UnitSettings {view} onsaved={saved} /></TabPanel>
 		<TabPanel value="retention"><RetentionSettings {view} onsaved={saved} /></TabPanel>
 		<TabPanel value="inference"><InferenceSettings {view} onsaved={saved} /></TabPanel>
-		<TabPanel value="access"><AccessSettings {view} /></TabPanel>
-		<TabPanel value="tokens"><TokenSettings {view} /></TabPanel>
+		{#if local}
+			<TabPanel value="access"><AccessSettings {view} /></TabPanel>
+			<TabPanel value="tokens"><TokenSettings {view} /></TabPanel>
+		{/if}
 	</Tabs>
 {:else if failure}
 	<Card>

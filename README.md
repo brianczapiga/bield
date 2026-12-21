@@ -1,6 +1,6 @@
 # Bield
 
-Bield is a self-hosted control plane for the machines on your tailnet. It's one binary. Run it on a server, and it joins your [Tailscale](https://tailscale.com) tailnet (or a [Headscale](https://github.com/juanfont/headscale) one) and shows every machine in one place: how healthy it is, what's wrong with it, what runs on it. From the same page, you can open a terminal on it, browse its files and restart its containers. There's no password and no account to make, because your tailnet is the login.
+Bield is a self-hosted control plane for the machines on your tailnet. It's one binary. Run it on a server, and it joins your [Tailscale](https://tailscale.com) tailnet (or a [Headscale](https://github.com/juanfont/headscale) one) and shows every machine in one place: how healthy it is, what's wrong with it, what runs on it. From the same page, you can open a terminal on it, browse its files and restart its containers. By default your tailnet is the login. You can also use [OpenID Connect](docs/configuration.md#openid-connect).
 
 [Website and demo](https://manasseh-fikadu.github.io/bield/) · [Documentation](https://manasseh-fikadu.github.io/bield/docs/) · [Releases](https://github.com/manasseh-fikadu/bield/releases)
 
@@ -95,7 +95,7 @@ Bield opens a setup page the first time, which walks through the same steps. The
 
 Bield logs in to your machines, so whoever controls Bield controls them. These are the rules it follows, in plain words:
 
-- **Only your tailnet can reach it.** Bield serves the app on the tailnet and nowhere else, apart from a login page that answers on the machine itself, and it has no passwords. For each connection, it asks Tailscale which device it comes from and which user owns that device. Nothing in a request can claim to be someone else.
+- **Only your tailnet can reach it.** Bield serves the app on the tailnet and nowhere else, apart from a login page that answers on the machine itself, and it has no passwords. By default, it asks Tailscale which device it comes from and which user owns that device. Nothing in a request can claim to be someone else.
 - **Two roles.** Admins can do everything, including opening a shell on every machine with SSH access, so treat the admin list like sudoers. Viewers get a read-only dashboard, without logs, files, commands or secrets. Anyone else gets nothing. A device Tailscale can't name, such as a tagged server, is anonymous, unless an admin gives it an [API token](docs/cli.md#api-tokens) with a role and an expiry.
 - **It's hard to trick a browser into acting.** Anything that changes something needs a header that other websites can't send, and a strict content security policy keeps scripts and frames out.
 - **Machines are untrusted.** An agent gets a secret of its own that only works from its own machine, and it can report metrics and do nothing else. Everything a machine says is shown as text. Bield's SSH key only works from Bield's addresses, and it pins each machine's host key.
@@ -135,7 +135,7 @@ make build      # builds ./bield with the web UI inside
 
 The first time, open <http://127.0.0.1:4700> on the same machine to log Bield in to Tailscale. After that, Bield is at `https://bield.<your-tailnet>.ts.net`. To use the machine's own Tailscale instead, run `./bield serve --tailscale host`. To use Headscale, add `--control-url https://headscale.example.com`.
 
-There's no password: Bield asks Tailscale who each connection comes from. Whoever logs Bield in to Tailscale becomes its first admin, and `bield admin add <login>` adds more. Viewers get a read-only dashboard: add them with `bield admin add-viewer <login>`, or let anyone on the tailnet view with `bield admin who-can-view tailnet`. See [Signing in](docs/tailscale.md#signing-in) and [Admins and viewers](docs/tailscale.md#admins-and-viewers).
+By default Bield asks Tailscale who each connection comes from. Whoever logs Bield in to Tailscale becomes its first admin, and `bield admin add <login>` adds more. Viewers get a read-only dashboard: add them with `bield admin add-viewer <login>`, or let anyone on the tailnet view with `bield admin who-can-view tailnet`. See [Signing in](docs/tailscale.md#signing-in) and [Admins and viewers](docs/tailscale.md#admins-and-viewers).
 
 Bield keeps its data in `~/.config/bield` (`~/Library/Application Support/bield` on macOS). To put it somewhere else, use `--data-dir` or set `BIELD_DATA_DIR`.
 

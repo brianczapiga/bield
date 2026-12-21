@@ -111,7 +111,15 @@ func (h *handler) editorPort(accessID string) http.Handler {
 			http.Error(w, "VS Code is for people: an API token can't open it", http.StatusForbidden)
 			return
 		}
-		c := h.identify(r.Context(), r.RemoteAddr, self.ID)
+		c, authenticated := h.dashboardCaller(w, r, self.ID)
+		if !authenticated {
+			return
+		}
+		if c.session != nil {
+			ctx, cancel := context.WithDeadline(r.Context(), c.session.id.Expires)
+			defer cancel()
+			r = r.WithContext(ctx)
+		}
 		switch {
 		case c.reason == ReasonRoleLookupFailed:
 			h.editorPage(w, r, http.StatusServiceUnavailable, editorPageData{
@@ -120,7 +128,7 @@ func (h *handler) editorPort(accessID string) http.Handler {
 			return
 		case c.level < admins:
 			msg := "Only Bield's admins can open VS Code, since it runs commands on the machine."
-			if c.who == nil {
+			if c.who == nil && c.session == nil {
 				msg += " Tailscale didn't say who you are."
 			}
 			h.editorPage(w, r, http.StatusForbidden, editorPageData{Title: "You can't open this editor", Message: msg})
@@ -614,7 +622,7 @@ func (s *editorSessions) callers() []caller {
 	seen := map[string]bool{}
 	var out []caller
 	for c := range s.conns {
-		if login := c.caller.login(); !seen[login] {
+		if login := c.caller.login(); c.caller.session != nil || !seen[login] {
 			seen[login] = true
 			out = append(out, c.caller)
 		}
@@ -660,7 +668,7 @@ func (h *handler) watchEditors(stopping <-chan struct{}) {
 			// check asks again.
 			if err == nil && l < admins {
 				login := c.login()
-				h.editorSessions.closeWhere(func(ec *editorConn) bool { return ec.caller.login() == login })
+				h.editorSessions.closeWhere(func(ec *editorConn) bool { return ec.caller.login() == login && ec.caller.session == c.session })
 			}
 		}
 	}

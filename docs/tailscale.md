@@ -1,6 +1,8 @@
 # Bield and Tailscale
 
-Bield gets everything about your tailnet from Tailscale: the devices, how traffic reaches each one, and who is signing in. It connects in one of two modes, set with `--tailscale` or `BIELD_TAILSCALE`.
+With [OpenID Connect](configuration.md#openid-connect), Bield still needs one of the two node modes below. Only dashboard sign-in changes.
+
+By default, Bield gets everything about your tailnet from Tailscale: the devices, how traffic reaches each one, and who is signing in. It connects in one of two modes, set with `--tailscale` or `BIELD_TAILSCALE`.
 
 | | Embedded (default) | Host |
 | --- | --- | --- |

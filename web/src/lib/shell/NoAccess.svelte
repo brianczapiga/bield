@@ -3,6 +3,9 @@
 	the hub didn't say who they are.
 -->
 <script lang="ts">
+	import { auth, signIn } from '#lib/auth.svelte.js';
+	import { changeSession } from '#lib/api/client.js';
+
 	import { page } from '$app/state';
 	import { addViewerCommand, lookupFailed, whyCantView } from '#lib/access.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -10,6 +13,14 @@
 	import StatusDot from '#lib/ui/StatusDot.svelte';
 	import Logo from './Logo.svelte';
 
+	let failure = $state('');
+	async function tailscale() {
+		try {
+			await changeSession('tailscale/login');
+		} catch {
+			failure = 'Couldn’t sign in with Tailscale. Check your connection and try again.';
+		}
+	}
 	const me = $derived(page.data.me);
 	const command = $derived(me ? addViewerCommand(me) : undefined);
 	/**
@@ -33,8 +44,20 @@
 			</span>
 			<h1 class="text-[16px] font-semibold tracking-[-0.01em]">Bield</h1>
 		</div>
-		{#if me}
+		{#if signIn.prompt}
+			<p class="mt-4 text-sm text-fg-muted">{signIn.prompt.message}</p>
+			<div class="mt-4 flex flex-wrap gap-2">
+				<Button variant="primary" onclick={auth.manual}>Sign in with OIDC</Button>
+				{#if signIn.prompt.both}
+					<Button onclick={tailscale}>Sign in with Tailscale</Button>
+				{/if}
+			</div>
+			{#if failure}<p class="mt-4 text-sm text-red-fg">{failure}</p>{/if}
+		{:else if me}
 			<p class="mt-4 text-[14px] text-fg-muted">{whyCantView(me)}</p>
+			{#if me.auth_mode === 'both'}
+				<Button class="mt-4" onclick={auth.manual}>Sign in with OIDC</Button>
+			{/if}
 			{#if command}
 				<p class="mt-4 mb-2 text-[13px] text-fg-subtle">
 					They can run this on the machine Bield runs on:
@@ -47,7 +70,7 @@
 				Can't reach the hub: {page.data.hubError}
 			</p>
 		{/if}
-		{#if canRetry}
+		{#if !signIn.prompt && canRetry}
 			<Button class="mt-4" onclick={() => location.reload()}>Try again</Button>
 		{/if}
 	</section>

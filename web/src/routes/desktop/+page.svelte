@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { checkSession } from '#lib/api/client.js';
 	import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import Maximize from '@lucide/svelte/icons/maximize';
@@ -37,6 +38,9 @@
 
 	let view = $state<DesktopView | RdpView | GuacView>();
 	let status = $state<DesktopStatus>({ state: 'connecting' });
+	$effect(() => {
+		if (status.state === 'failed' || status.state === 'closed') checkSession();
+	});
 	/** A Mac signs in to Screen Sharing with one of its accounts. */
 	const mac = $derived(device?.os === 'macOS');
 	let fit = $state<'fit' | 'actual'>('fit');

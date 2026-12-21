@@ -35,6 +35,8 @@ func viaOf(r *http.Request) string {
 
 // caller is who sent a request, as Tailscale says, and what Bield lets them do.
 type caller struct {
+	selfID  string
+	session *oidcSession
 	// who is nil for an anonymous caller.
 	who *tailnet.Identity
 	// node and device are the ID and MagicDNS name of the node the request
@@ -68,6 +70,8 @@ func (c caller) role() Role {
 // an anonymous caller.
 func (c caller) login() string {
 	switch {
+	case c.session != nil:
+		return c.session.id.Login
 	case c.token != nil:
 		return c.token.CreatedBy
 	case c.who != nil:
@@ -107,9 +111,9 @@ func callerOf(r *http.Request) caller {
 //   - WebSockets must come from a page on Bield, since browsers let any page
 //     open one.
 //
-// Then it asks Tailscale who is on the other end of the connection, and the
-// store what role they have. No header can change the answer, except an API
-// token (see identifyToken), which speaks for the caller instead.
+// Explicit API tokens take precedence over browser credentials. With OIDC
+// enabled, allow resolves the identity after matching the route, keeping
+// public assets and machine authentication independent of browser sessions.
 func (h *handler) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		snap := h.opts.Snapshot()
@@ -124,14 +128,21 @@ func (h *handler) guard(next http.Handler) http.Handler {
 			h.deny(w, r, http.StatusMisdirectedRequest, "Bield only answers to its own name on the tailnet")
 			return
 		}
-		switch {
-		case isWebSocket(r):
-			// Browsers can't add headers to a WebSocket, but they do send Origin.
-			if !sameOrigin(r) && !publicOrigin(public, r.Header.Get("Origin")) {
+		// A TLS-terminating proxy serves the configured HTTPS origin even
+		// when its own connection to Bield uses HTTP.
+		socket := isWebSocket(r)
+		origin := r.Header.Get("Origin")
+		if socket || h.oidcEnabled() && !safeMethod(r.Method) && origin != "" {
+			allowed := sameOrigin(r) || publicOrigin(public, origin)
+			if h.oidcEnabled() && publicHost(public, r.Host) {
+				allowed = publicOrigin(public, origin)
+			}
+			if !allowed {
 				h.deny(w, r, http.StatusForbidden, "WebSockets must come from Bield's own pages")
 				return
 			}
-		case !safeMethod(r.Method) && r.Header.Get(CSRFHeader) == "" && !tokenForOpenAI(r):
+		}
+		if !safeMethod(r.Method) && (!socket || r.Method != http.MethodConnect) && r.Header.Get(CSRFHeader) == "" && !tokenForOpenAI(r) {
 			if r.Method == http.MethodPost && isOpenAIPath(r) {
 				// OpenAI's clients take a 401 to mean they need a key.
 				w.Header().Set("WWW-Authenticate", "Bearer")
@@ -141,7 +152,10 @@ func (h *handler) guard(next http.Handler) http.Handler {
 			h.deny(w, r, http.StatusForbidden, "requests that change things need the "+CSRFHeader+" header")
 			return
 		}
-		c := h.identify(r.Context(), r.RemoteAddr, self.ID)
+		c := caller{level: anyone, selfID: self.ID}
+		if !h.oidcEnabled() {
+			c = h.identify(r.Context(), r.RemoteAddr, self.ID)
+		}
 		if secret := bearer(r); strings.HasPrefix(secret, store.TokenPrefix) {
 			// Any request that names a token is the token's, or refused.
 			var (
@@ -195,7 +209,7 @@ func (h *handler) identify(ctx context.Context, remoteAddr, selfID string) calle
 		return caller{node: who.NodeID, device: who.NodeName, level: anyone, reason: ReasonBieldMachine}
 	case len(who.Tags) > 0:
 		return caller{node: who.NodeID, device: who.NodeName, level: anyone, reason: ReasonTaggedDevice}
-	case who.LoginName == "":
+	case who.LoginName == "" || strings.HasPrefix(who.LoginName, "oidc:"):
 		return caller{node: who.NodeID, device: who.NodeName, level: anyone, reason: ReasonNoUser}
 	}
 	l, err := h.levelOf(ctx, who.LoginName)
@@ -249,6 +263,9 @@ func (h *handler) identifyToken(ctx context.Context, peer caller, secret string)
 // anyone on the tailnet may have, so a person who is removed takes their
 // tokens with them whoever can view Bield.
 func (h *handler) tokenLevel(ctx context.Context, tok store.APIToken) (level, string) {
+	if strings.HasPrefix(tok.CreatedBy, "oidc:") {
+		return anyone, ReasonTokenMakerHasNoRole
+	}
 	own := viewers
 	if tok.Role == store.Admin {
 		own = admins
@@ -276,6 +293,13 @@ func (h *handler) tokenLevel(ctx context.Context, tok store.APIToken) (level, st
 // revoked or expired since has none. It returns an error if the store can't
 // say.
 func (h *handler) levelNow(ctx context.Context, c caller) (level, error) {
+	if c.session != nil {
+		id, err := h.opts.OIDC.Authenticate(c.session.request.WithContext(ctx))
+		if err != nil || id.Login != c.login() {
+			return anyone, nil //nolint:nilerr // An unverifiable OIDC session must close live connections even during an outage.
+		}
+		return oidcLevel(id), nil
+	}
 	if c.token == nil {
 		if c.who == nil {
 			return c.level, nil
@@ -359,6 +383,9 @@ func ownHost(self tailnet.Device, hostport string) bool {
 // Bield's address, serves Bield at, so it names Bield too.
 func (h *handler) publicURL(ctx context.Context) *url.URL {
 	s := h.opts.Settings.Get(ctx).General.PublicURL
+	if h.oidcEnabled() {
+		s = h.opts.OIDCPublicURL
+	}
 	if s == "" {
 		return nil
 	}

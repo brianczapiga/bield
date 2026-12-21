@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { checkSession } from '#lib/api/client.js';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Layers from '@lucide/svelte/icons/layers';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -163,6 +164,7 @@
 	}
 
 	function setStatus(tab: TerminalTab, s: TermStatus) {
+		if (s.state === 'error' || s.state === 'closed') checkSession();
 		statuses[tab.key] = s;
 		settlePane(tab, s);
 	}

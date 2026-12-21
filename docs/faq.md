@@ -48,7 +48,7 @@ No. Bield listens only on the tailnet. In embedded mode that's port 443 of its o
 
 You don't have to do anything. Bield serves the app only on the tailnet, as the answer above says. Putting it on the open internet takes something you add:
 
-- A reverse proxy or a tunnel in front of it. Don't. Bield works out who is calling from the tailnet connection. Through a proxy it can't tell, so every caller is anonymous, and an anonymous caller still gets the app's files and the health check.
+- A reverse proxy or a tunnel in front of it. Tailscale sees the proxy's connection, so callers could share its privileges. Use [OIDC-only sign-in](configuration.md#openid-connect) if you need a proxy and keep the setup page private.
 - Docker's `ports:` for 4700 on all interfaces. Until Bield is logged in to Tailscale, anyone who opens that page can add Bield to their own tailnet. Publish it on the host's loopback only, `127.0.0.1:4700:4700`, or leave it unpublished ([Bield in Docker](docker.md)).
 - `BIELD_SETUP_LISTEN` set to more than loopback. Bield warns about it in its log.
 - `--demo-listen 0.0.0.0:4700` on a machine that anyone can reach. The demo takes everyone for an admin ([Demo mode](demo.md)).

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import './layout.css';
+	import { signIn } from '#lib/auth.svelte.js';
+
 	import { Tooltip } from 'bits-ui';
 	import favicon from '#lib/assets/favicon.svg';
 	import { canView } from '#lib/access.js';
@@ -15,7 +17,7 @@
 </svelte:head>
 
 <Tooltip.Provider delayDuration={300}>
-	{#if canView(data.me)}
+	{#if !signIn.prompt && canView(data.me)}
 		<Shell>{@render children()}</Shell>
 	{:else}
 		<NoAccess />

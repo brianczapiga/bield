@@ -2,7 +2,9 @@
 
 `bield` isn't only the server. The same file looks at a running Bield and changes things in it from a terminal: `bield devices`, `bield alerts ack 5`, `bield docker restart nas jellyfin --yes`. It's for people, and for scripts and AI agents such as Claude Code and Codex, which already run shell commands and so get Bield without a new protocol.
 
-It has the roles the web app has. There is nothing to log in to: Bield asks Tailscale who is on the other end of the connection, so a command run on your laptop is you, with your role. A viewer can read, an admin can change things, and a command that needs more than you have says so and exits with code 4. A machine no person is logged in to, such as a tagged server or a CI runner, uses an [API token](#api-tokens) instead.
+In [OIDC-only mode](configuration.md#openid-connect), use an existing [API token](#api-tokens) for the CLI or MCP. Browser sessions are separate.
+
+By default, it has the roles the web app has. There is nothing to log in to: Bield asks Tailscale who is on the other end of the connection, so a command run on your laptop is you, with your role. A viewer can read, an admin can change things, and a command that needs more than you have says so and exits with code 4. A machine no person is logged in to, such as a tagged server or a CI runner, uses an [API token](#api-tokens) instead.
 
 ## Setting it up
 

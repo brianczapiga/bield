@@ -20,11 +20,15 @@ type Health struct {
 
 // ErrorBody is the body of every API error response.
 type ErrorBody struct {
-	Error string `json:"error"`
+	Code     string `json:"code,omitempty"`
+	AuthMode string `json:"auth_mode,omitempty"`
+	Error    string `json:"error"`
 }
 
 // Me is the response to GET /api/me: who Bield thinks is asking.
 type Me struct {
+	AuthMode   string `json:"auth_mode,omitempty"`
+	AuthMethod string `json:"auth_method,omitempty"`
 	// SignedIn is false for an anonymous caller.
 	SignedIn bool `json:"signedIn"`
 	// Login is the caller's Tailscale login, such as alice@example.com.

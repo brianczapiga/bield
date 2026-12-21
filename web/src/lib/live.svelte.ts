@@ -3,6 +3,7 @@
 // connects while someone who can view Bield has it open, and a tab that stays
 // hidden closes the connection until it's shown again.
 
+import { checkSession } from './api/client.js';
 import type { Snapshot } from './api/types.js';
 import { backoff } from './backoff.js';
 
@@ -119,6 +120,7 @@ export function connect({ onDrop }: Options = {}): () => void {
 	}
 
 	function drop() {
+		checkSession();
 		source?.close();
 		source = null;
 		live.connection = 'reconnecting';

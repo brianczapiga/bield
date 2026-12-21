@@ -1,6 +1,7 @@
 // A container's live stats: the latest few minutes, and a sample each second,
 // from one stream that everyone watching the container shares.
 
+import { checkSession } from '#lib/api/client.js';
 import type { DockerStats } from '#lib/api/types.js';
 import { backoff } from '#lib/backoff.js';
 import { dockerStatsUrl } from './api.js';
@@ -63,6 +64,7 @@ export class LiveStats {
 			// The connection broke: the hub ended it because the caller's role
 			// changed, or the network dropped.
 			source.onerror = () => {
+				checkSession();
 				source?.close();
 				this.live = false;
 				if (stopped || this.ended !== null) {

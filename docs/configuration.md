@@ -40,6 +40,39 @@ A flag wins over its environment variable, and the variable wins over the defaul
 
 The Docker image sets `BIELD_DATA_DIR=/data`, and the install script sets it to `/var/lib/bield`.
 
+### OpenID Connect
+
+By default Bield asks Tailscale who opened the dashboard. To use your identity provider instead, register a confidential web client with the authorization code and refresh token grants. For the example below, register exactly `https://bield.example.org/auth/oidc/callback` as its redirect URI. Supply the client secret and encryption key separately through your secret manager.
+
+```sh
+BIELD_AUTH_MODE=oidc
+BIELD_OIDC_PUBLIC_URL=https://bield.example.org
+BIELD_OIDC_ISSUER=https://login.example.org/realms/ops
+BIELD_OIDC_CLIENT_ID=bield
+BIELD_OIDC_ADMIN_GROUPS='["/operators"]'
+BIELD_OIDC_SESSION_TTL=24h
+```
+
+| Environment variable | Meaning |
+| --- | --- |
+| `BIELD_AUTH_MODE` | `tailscale` (default), `oidc` for OIDC alone, or `both` to offer a choice. Demo mode only supports the default. |
+| `BIELD_OIDC_PUBLIC_URL` | HTTPS origin of the dashboard, without a path. Open this address to sign in. |
+| `BIELD_OIDC_ISSUER` | Exact HTTPS issuer, including any realm path. |
+| `BIELD_OIDC_CLIENT_ID`, `BIELD_OIDC_CLIENT_SECRET` | Bield's client credentials. |
+| `BIELD_OIDC_TOKEN_ENCRYPTION_KEY` | A persistent base64-encoded 32-byte key. Generate it once with `openssl rand -base64 32`. Keep it separate from the database and its backups. Changing it invalidates stored sessions. |
+| `BIELD_OIDC_SESSION_TTL` | Maximum session length from sign-in. Defaults to `24h`. Use `720h` for 30 days. Refresh does not reset this clock. |
+| `BIELD_OIDC_OFFLINE_ACCESS_ENABLED` | Set to `true` to request `offline_access` with consent when the provider needs it to issue refresh tokens. Defaults to `false`. |
+| `BIELD_OIDC_DEFAULT_ROLE` | `viewer` (read-only, the default) or `admin`. With no viewer restrictions, `admin` gives every unmatched user shell-level access. |
+| `BIELD_OIDC_GROUPS_CLAIM` | Top-level ID token claim. By default Bield reads `groups`, or `group` if absent. Accepts a string or an array of strings. |
+| `BIELD_OIDC_ADMIN_GROUPS`, `BIELD_OIDC_ADMIN_SUBJECTS` | JSON arrays of group names or subject IDs. Any match grants admin. |
+| `BIELD_OIDC_VIEWER_GROUPS`, `BIELD_OIDC_VIEWER_SUBJECTS` | JSON arrays. Any match grants viewer unless already an admin. If either list has entries, unmatched users are denied. Otherwise they get the default role. |
+
+Match group names exactly, including case and any leading slash. Subjects are the issuer's `sub` values. Email addresses and tailnet ownership never grant an OIDC role. Make sure the provider includes the configured groups in ID tokens at sign-in and renewal. To limit access to specific admins, also configure a viewer restriction or limit who can use this client at the provider.
+
+Bield still joins the tailnet. For a reverse proxy, use `oidc` so the proxy machine's Tailscale identity cannot grant dashboard access. Forward the original host and WebSocket upgrades over the tailnet to the application listener. Keep the setup page private. A proxy makes Bield reachable by anyone who can reach that proxy, including clients with API tokens. Restrict access accordingly.
+
+The provider can end a session early. At the session deadline the browser starts authorization again, which may be automatic if the provider still has a sign-in session. Signing out of Bield ends the local session.
+
 ## bield admin, backup and healthcheck
 
 | Command | Flag | Environment variable | What it does |
