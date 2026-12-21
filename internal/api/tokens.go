@@ -66,18 +66,16 @@ func (h *handler) newToken(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	c := callerOf(r)
 	expires := now.AddDate(0, 0, days)
-	var session string
+	var (
+		secret string
+		t      store.APIToken
+		err    error
+	)
 	if c.session != nil {
-		session = c.session.id.SessionKey
-		if session == "" {
-			h.deny(w, r, http.StatusForbidden, "Sign in again to create an API token")
-			return
-		}
-		if end := c.session.id.Expires; end.Before(expires) {
-			expires = end
-		}
+		secret, t, err = h.opts.Store.NewOIDCToken(r.Context(), body.Name, role, c.login(), c.actorName(), now, expires)
+	} else {
+		secret, t, err = h.opts.Store.NewToken(r.Context(), body.Name, role, c.login(), now, expires)
 	}
-	secret, t, err := h.opts.Store.NewSessionToken(r.Context(), body.Name, role, c.login(), session, now, expires)
 	switch {
 	case errors.Is(err, store.ErrTokenName):
 		h.writeJSON(w, r, http.StatusConflict, ErrorBody{
@@ -125,7 +123,7 @@ func (h *handler) revokeToken(w http.ResponseWriter, r *http.Request) {
 // apiToken returns t as the API shows it.
 func (h *handler) apiToken(r *http.Request, t store.APIToken) APIToken {
 	out := APIToken{
-		ID: t.ID, Name: t.Name, Hint: t.Hint, Role: RoleViewer, CreatedBy: t.CreatedBy,
+		ID: t.ID, Name: t.Name, Hint: t.Hint, Role: RoleViewer, CreatedBy: t.CreatedBy, FixedRole: t.FixedRole, MakerName: t.MakerName,
 		CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, Expired: t.Expired(time.Now()),
 	}
 	if t.Role == store.Admin {

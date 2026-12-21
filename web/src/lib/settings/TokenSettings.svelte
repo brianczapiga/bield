@@ -158,8 +158,7 @@
 		/>
 	{:else if tokens.length === 0}
 		<EmptyState title="No API tokens yet" icon={KeyRound}>
-			People use Bield as themselves, through Tailscale. Make a token for a program that runs on a
-			tagged machine, where Tailscale has no person to name.
+			Make a token for a script, CI job or MCP client that needs to use Bield.
 			<div class="mt-3">
 				<Button id="{id}-make" variant="primary" icon={plus} onclick={() => (makeOpen = true)}>
 					Make token
@@ -188,6 +187,7 @@
 								{t.name}
 							</span>
 							<Badge tone={t.role === RoleAdmin ? 'amber' : 'gray'}>{roleLabel(t.role)}</Badge>
+							{#if t.fixedRole && !done}<Badge tone="gray">Fixed role</Badge>{/if}
 							{#if t.revokedAt}
 								<Badge tone="gray">Revoked</Badge>
 							{:else if t.expired}
@@ -196,7 +196,9 @@
 						</div>
 						<p class="text-[12.5px] text-fg-subtle">
 							<span class="font-mono text-[12px]">{tokenHintLabel(t.hint)}</span>
-							· Made by {t.createdBy} on {shortDate(t.createdAt)}
+							· Made by <span title={t.createdBy}>{t.makerName || t.createdBy}</span> on {shortDate(
+								t.createdAt
+							)}
 							·
 							<span title={dateTime(t.expiresAt)}>
 								{t.expired ? 'Expired' : 'Expires'}

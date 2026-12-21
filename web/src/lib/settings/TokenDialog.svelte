@@ -168,21 +168,19 @@
 					/>
 				</Field>
 			</div>
-			<Field label="Role" hint="The most it can do. It never does more than you can.">
+			<Field
+				label="Role"
+				hint={page.data.me?.auth_method === 'oidc'
+					? 'This token keeps its role even if you sign out or lose access. Any admin can revoke it.'
+					: 'The most it can do. It never does more than you can.'}
+			>
 				<Select bind:value={role}>
 					{#each roles as r (r)}
 						<option value={r}>{roleLabel(r)}</option>
 					{/each}
 				</Select>
 			</Field>
-			<Field
-				label="Expires"
-				hint={page.data.me?.auth_method === 'oidc'
-					? 'Ends when this OIDC session expires or you sign out, or on ' +
-						expires +
-						', whichever comes first.'
-					: 'On ' + expires + '.'}
-			>
+			<Field label="Expires" hint="On {expires}.">
 				<Select bind:value={() => String(days), (v) => (days = Number(v))}>
 					{#each tokenDayOptions as n (n)}
 						<option value={String(n)}>{daysLabel(n)}</option>

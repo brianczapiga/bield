@@ -46,8 +46,7 @@ type Me struct {
 	Reason string `json:"reason,omitempty"`
 	// Token is the name of the API token the request came with, if it came
 	// with one. Login is then the admin who made the token, Name is empty,
-	// and Role is what the token may do now: its own role, or its maker's if
-	// that's lower.
+	// and Role is the token's effective role.
 	Token string `json:"token,omitempty"`
 	// TokenRole is the role the token was made with, if the request came
 	// with one.
@@ -141,9 +140,11 @@ type APIToken struct {
 	Hint string `json:"hint"`
 	// Role is the most the token may do.
 	Role Role `json:"role"`
-	// ActsAs is what the token may do now: Role, or its maker's role if
-	// that's lower. It's empty if the token can't do anything, because it
-	// expired, was revoked, or its maker has no role.
+	// FixedRole means the token keeps its role until revoked or expired.
+	FixedRole bool `json:"fixedRole,omitempty"`
+	// MakerName is the display name of the issuing OIDC administrator.
+	MakerName string `json:"makerName,omitempty"`
+	// ActsAs is the effective role, empty if the token cannot be used.
 	ActsAs Role `json:"actsAs,omitempty"`
 	// CreatedBy is the login of the admin who made it.
 	CreatedBy string    `json:"createdBy"`

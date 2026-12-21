@@ -274,17 +274,18 @@ func (h *handler) identifyToken(ctx context.Context, peer caller, secret string)
 	return c, 0, ""
 }
 
-// tokenLevel returns the level of a caller with tok, and the reason for it if
-// it isn't the token's own: the lower of the token's role and its maker's.
-// The maker's role is the one they were given, not the viewer's role that
-// anyone on the tailnet may have, so a person who is removed takes their
-// tokens with them whoever can view Bield. For an OIDC maker, also return
-// the display name on the issuing session for the activity log.
+// tokenLevel returns the effective role, a reason if limited and the
+// creator's display name for the activity log. Tailscale tokens follow the
+// creator's explicit role, even when the whole tailnet can view Bield.
 func (h *handler) tokenLevel(ctx context.Context, tok store.APIToken) (level, string, string) {
 	own := viewers
 	if tok.Role == store.Admin {
 		own = admins
 	}
+	if tok.FixedRole && tok.OIDCSession == "" && strings.HasPrefix(tok.CreatedBy, "oidc:") {
+		return own, "", tok.MakerName
+	}
+	// Never upgrade older session-bound tokens or infer a grant from a login.
 	if tok.OIDCSession != "" || strings.HasPrefix(tok.CreatedBy, "oidc:") {
 		if !h.oidcEnabled() || tok.OIDCSession == "" {
 			return anyone, ReasonTokenMakerHasNoRole, ""

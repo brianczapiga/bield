@@ -223,14 +223,14 @@ func TestOIDCTokenAndActivity(t *testing.T) {
 		r.Header.Set("Cookie", oidc.SessionCookie+"=session")
 		return r
 	}
-	const body = `{"name":"cli","role":"admin"}`
+	const body = `{"name":"cli","role":"admin","days":90}`
 	if rec := serve(h, browser("POST", "/api/tokens", body)); rec.Code != 403 {
 		t.Fatal(rec.Code)
 	}
 	p.id.Role = "admin"
 	rec := serve(h, browser("POST", "/api/tokens", body))
 	var made api.NewAPITokenResult
-	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &made) != nil || made.Secret == "" || made.Token.ExpiresAt.After(p.id.Expires) || strings.Contains(rec.Body.String(), "digest") {
+	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &made) != nil || made.Secret == "" || !made.Token.FixedRole || made.Token.MakerName != "Ada" || !made.Token.ExpiresAt.Equal(made.Token.CreatedAt.AddDate(0, 0, 90)) || strings.Contains(rec.Body.String(), "digest") {
 		t.Fatalf("make token: %d", rec.Code)
 	}
 	p.id.Name = "Grace"
@@ -248,19 +248,35 @@ func TestOIDCTokenAndActivity(t *testing.T) {
 	}
 	check("/api/access", 200)
 	check("/api/tokens", 403)
+	path := "/api/tokens/" + jsonInt(made.Token.ID)
+	if rec := withToken(t, h, "DELETE", path, laptopIP, made.Secret, ""); rec.Code != 403 {
+		t.Fatal("token revoked itself", rec.Code)
+	}
 	p.id.Role = "viewer"
-	check("/api/access", 403)
-	check("/api/snapshot", 200)
+	if rec := serve(h, browser("DELETE", path, "")); rec.Code != 403 {
+		t.Fatal("viewer revoked a token", rec.Code)
+	}
+	check("/api/access", 200)
+	p.id.Expires = time.Now().Add(-time.Minute)
 	p.err = oidc.ErrTemporary
-	check("/api/snapshot", 503)
+	check("/api/access", 200)
 	p.err = oidc.ErrLoginRequired
-	check("/api/snapshot", 403)
+	check("/api/snapshot", 200)
 	p.err = nil
-	p.id.Role = "admin"
-	if rec := serve(h, browser("DELETE", "/api/tokens/"+jsonInt(made.Token.ID), "")); rec.Code >= 300 {
+	p.id = oidc.Identity{Login: "oidc:other", Name: "Grace", Role: "admin", Expires: time.Now().Add(time.Hour)}
+	rec = serve(h, browser("GET", "/api/tokens", ""))
+	var tokens []api.APIToken
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &tokens) != nil || len(tokens) != 1 || tokens[0].ActsAs != api.RoleAdmin || !tokens[0].FixedRole || tokens[0].MakerName != "Ada" || strings.Contains(rec.Body.String(), made.Secret) {
+		t.Fatal("second admin could not safely list tokens")
+	}
+	if rec := serve(h, browser("DELETE", path, "")); rec.Code != 204 {
 		t.Fatal(rec.Code)
 	}
 	check("/api/snapshot", 401)
+	rec = serve(h, browser("GET", "/api/tokens", ""))
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &tokens) != nil || len(tokens) != 1 || tokens[0].RevokedBy != p.id.Login || tokens[0].RevokedAt == nil || tokens[0].CreatedBy != made.Token.CreatedBy {
+		t.Fatal("revocation must retain the original creator and identify the revoking admin")
+	}
 }
 
 func TestOIDCProxyEditor(t *testing.T) {

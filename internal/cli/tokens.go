@@ -26,8 +26,8 @@ func tokenCommands() []*Command {
 			NoTool:  "it prints a new credential, which belongs with the person who will store it, not in an agent's context",
 			Summary: "make an API token, and print it once",
 			What: "The token alone goes to standard output, so it can go straight into a secret store, and Bield keeps only " +
-				"its hash. It never has more than your role, now or later: if you become a viewer, so does an admin token " +
-				"you made. Tokens can't open terminals, make tokens or change who has access. " +
+				"its hash. Tailscale-issued tokens follow your role. OIDC-issued tokens keep their role until expiry or revocation. " +
+				"Tokens can't open terminals, make tokens or change who has access. " +
 				"Use it with BIELD_TOKEN=<token>, or save it with bield connect <url> --with-token.",
 		},
 		{
