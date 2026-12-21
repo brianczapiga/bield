@@ -8,6 +8,7 @@
 	import { addChannel, putChannel } from '#lib/api/client.js';
 	import type { NotificationChannel } from '#lib/api/types.js';
 	import {
+		type SecretField,
 		channelProblem,
 		draftOf,
 		inputOf,
@@ -55,7 +56,7 @@
 	});
 
 	const problem = $derived(channelProblem(draft, channel));
-	const has = (secret: 'url' | 'token' | 'password') => channel?.secrets.includes(secret) ?? false;
+	const has = (secret: SecretField) => channel?.secrets.includes(secret) ?? false;
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
@@ -91,7 +92,7 @@
 		novalidate
 	>
 		{#if !channel}
-			<fieldset class="grid grid-cols-3 gap-2 sm:col-span-2">
+			<fieldset class="grid grid-cols-3 gap-2 sm:col-span-2 sm:grid-cols-4">
 				<legend class="sr-only">Kind of channel</legend>
 				{#each kinds as k (k.value)}
 					<label class="cursor-pointer">
@@ -99,7 +100,17 @@
 							type="radio"
 							name="{id}-kind"
 							value={k.value}
-							bind:group={draft.kind}
+							checked={draft.kind === k.value}
+							onchange={() => {
+								draft = {
+									...newDraft(k.value),
+									name: draft.name,
+									enabled: draft.enabled,
+									minSeverity: draft.minSeverity,
+									onResolve: draft.onResolve
+								};
+								touched = false;
+							}}
 							class="peer sr-only"
 						/>
 						<span
@@ -110,7 +121,7 @@
 						</span>
 					</label>
 				{/each}
-				<p class="col-span-3 text-[12px] text-fg-subtle">
+				<p class="col-span-full text-[12px] text-fg-subtle">
 					{kinds.find((k) => k.value === draft.kind)?.description}
 				</p>
 			</fieldset>
@@ -186,6 +197,25 @@
 					saved={has('url')}
 					placeholder="https://hooks.slack.com/services/…"
 					hint="From an Incoming Webhooks app in your Slack workspace."
+				/>
+			</div>
+		{:else if draft.kind === 'pushover'}
+			<div class="sm:col-span-2">
+				<SecretInput
+					label="Application token"
+					bind:value={draft.token}
+					bind:cleared={draft.cleared.token}
+					saved={has('token')}
+					hint="Register an application on pushover.net and copy its API token."
+				/>
+			</div>
+			<div class="sm:col-span-2">
+				<SecretInput
+					label="User or group key"
+					bind:value={draft.userKey}
+					bind:cleared={draft.cleared.userKey}
+					saved={has('userKey')}
+					hint="Use the key from your Pushover dashboard or a delivery group."
 				/>
 			</div>
 		{:else if draft.kind === 'telegram'}

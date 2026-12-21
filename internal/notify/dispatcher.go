@@ -502,23 +502,28 @@ func (d *Dispatcher) deliver(ctx context.Context, s settings.Settings, j job) {
 	}
 	r.tries++
 	tries := r.tries
-	if tries < maxTries {
+	retryable := !errors.Is(err, errRejected)
+	if retryable && tries < maxTries {
 		r.next = now.Add(retryAfter[tries-1])
 	} else {
 		delete(d.retries, key)
 	}
 	d.mu.Unlock()
 	d.log.Warn("send a notification", "channel", j.ch.Name, "alert", j.alert.ID, "event", j.event, "try", tries, "error", err)
-	if tries < maxTries {
+	if retryable && tries < maxTries {
 		return
 	}
 	// It's given up on: the channel counts as told, so the next message is a
 	// reminder, if there are reminders, rather than this one again.
 	d.settle(ctx, j, now)
+	reason := Reason(err)
+	if retryable {
+		reason = fmt.Sprintf("%s; gave up after %d tries", reason, tries)
+	}
 	d.addEvent(ctx, store.Event{
 		At: now, Level: "error", Kind: EventKind, DeviceID: j.alert.DeviceID,
-		Message: fmt.Sprintf("Couldn't notify %s about: %s (%s; gave up after %d tries)",
-			j.ch.Name, shortTitle(j.alert), Reason(err), tries),
+		Message: fmt.Sprintf("Couldn't notify %s about: %s (%s)",
+			j.ch.Name, shortTitle(j.alert), reason),
 	})
 }
 

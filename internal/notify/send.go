@@ -78,6 +78,8 @@ func NewSender(c Channel, env *Env) (Sender, error) {
 		return discord{cfg, env}, nil
 	case Slack:
 		return slack{cfg, env}, nil
+	case Pushover:
+		return pushover{cfg, env, "https://api.pushover.net/1/messages.json"}, nil
 	case Telegram:
 		return telegram{cfg, env, "https://api.telegram.org"}, nil
 	case Email:

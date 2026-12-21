@@ -8,10 +8,12 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/manasseh-fikadu/bield/internal/netguard"
 )
@@ -445,5 +447,92 @@ func TestNewEnv_refusesLinkLocal(t *testing.T) {
 	}
 	if dialed != 0 {
 		t.Errorf("dialed %d times, want none", dialed)
+	}
+}
+
+func TestPushover(t *testing.T) {
+	t.Parallel()
+	cfg := Config{Token: strings.Repeat("a", 30), UserKey: strings.Repeat("B", 30)}
+	sender, err := NewSender(Channel{Name: "Phone", Kind: Pushover, MinSeverity: "warning", Config: cfg}, NewEnv(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := sender.(pushover)
+	if !ok || p.api != "https://api.pushover.net/1/messages.json" {
+		t.Fatal("wrong Pushover endpoint")
+	}
+	send := func(m Message) url.Values {
+		t.Helper()
+		h := newHook(t)
+		h.answer = `{"status":1,"request":"request-id"}`
+		p.api = h.srv.URL
+		if err := p.Send(t.Context(), m); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.header("Content-Type"); got != "application/x-www-form-urlencoded" {
+			t.Fatal(got)
+		}
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if len(h.bodies) != 1 {
+			t.Fatal("expected one post")
+		}
+		form, err := url.ParseQuery(string(h.bodies[0]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return form
+	}
+	m := opened()
+	f := send(m)
+	if f.Get("token") != cfg.Token || f.Get("user") != cfg.UserKey || f.Get("title") != m.Subject() || f.Get("url") != m.URL || f.Get("url_title") != "Open in Home lab" || strings.Contains(f.Get("message"), m.URL) || !strings.Contains(f.Get("message"), m.Detail) || !strings.Contains(f.Get("message"), m.Facts()) || f.Has("priority") {
+		t.Error("incorrect alert payload")
+	}
+	m.Event = Resolved
+	if !strings.HasPrefix(send(m).Get("title"), "Resolved:") {
+		t.Error("missing recovery title")
+	}
+	f = send(Message{Event: Test, Instance: "Bield"})
+	if !strings.Contains(f.Get("message"), "This is a test") || f.Has("url") {
+		t.Error("invalid test message")
+	}
+	m.Title = strings.Repeat("界", 300)
+	m.Detail = strings.Repeat("🛎", 1200)
+	m.URL = "https://example.org/" + strings.Repeat("x", 512)
+	f = send(m)
+	if utf8.RuneCountInString(f.Get("title")) != 250 || utf8.RuneCountInString(f.Get("message")) != 1024 || f.Has("url") {
+		t.Error("Pushover field limits")
+	}
+}
+
+func TestPushoverErrors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		code     int
+		answer   string
+		rejected bool
+	}{
+		{"invalid key", 400, `{"errors":["private-key"]}`, true},
+		{"monthly quota", 429, "private-key", true},
+		{"API rejection", 200, `{"status":0,"errors":["private-key"]}`, true},
+		{"unavailable", 503, "private-key", false},
+		{"malformed", 200, "private-key", false},
+		{"redirect", 307, "private-key", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHook(t)
+			h.status, h.answer = tc.code, tc.answer
+			err := (pushover{Config{UserKey: "private-key"}, NewEnv(nil), h.srv.URL}).Send(t.Context(), opened())
+			if err == nil || strings.Contains(err.Error(), "private-key") || errors.Is(err, errRejected) != tc.rejected {
+				t.Errorf("unexpected delivery error %v", err)
+			}
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if len(h.paths) != 1 {
+				t.Error("followed redirect")
+			}
+		})
 	}
 }

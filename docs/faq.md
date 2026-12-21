@@ -8,7 +8,7 @@ Each of these does its own job well, and some do it better than Bield. Bield's j
 
 **Beszel** is the closest. It has a hub and an agent on each machine, with CPU, memory, disk, network and container stats, history and alerts, under the MIT license. It collects more than Bield's agent does (GPU, S.M.A.R.T. disk health, ZFS), has its own users with OAuth and OIDC sign-in, and can back up its data to S3. Bield adds what comes from being on the tailnet: every device in the Tailscale device list, with its route and key expiry and no agent installed, and then terminals, files and container actions. If you only want metrics, Beszel is the lighter and more mature choice.
 
-**Uptime Kuma** watches services and tells you when they stop answering. It has more kinds of monitor than Bield's website, port and DNS checks, public status pages, and over 90 notification services. Bield's checks run from the machine Bield is on and feed its alerts and health score, and it pings every device. Use Uptime Kuma if you want a status page, or to watch from outside your network. Bield sends to ntfy, Telegram, email, Discord, Slack and webhooks ([Notifications](notifications.md)).
+**Uptime Kuma** watches services and tells you when they stop answering. It has more kinds of monitor than Bield's website, port and DNS checks, public status pages, and over 90 notification services. Bield's checks run from the machine Bield is on and feed its alerts and health score, and it pings every device. Use Uptime Kuma if you want a status page, or to watch from outside your network. Bield sends to ntfy, Pushover, Telegram, email, Discord, Slack and webhooks ([Notifications](notifications.md)).
 
 **Portainer** is a full container manager. It creates and deploys containers and stacks, and its Business Edition adds roles, SSO and audit logs for teams. Bield can list containers, read their logs and stats, and start, stop and restart them. It can't create, exec or prune, and that's on purpose. What it adds is the container list next to the rest of what's wrong with the machine. To deploy with Docker, use Portainer or Compose files.
 
@@ -158,7 +158,7 @@ With 12 devices it uses about 0.4% of a core and 59 MB of memory. With 200 devic
 
 ### How do I get alerts on my phone?
 
-Add an ntfy channel in Settings, Notifications, and subscribe to its topic in the ntfy app. Telegram, email, Discord, Slack and a generic webhook work too ([Notifications](notifications.md)).
+Add an ntfy channel in Settings, Notifications, and subscribe to its topic in the ntfy app. Pushover, Telegram, email, Discord, Slack and a generic webhook work too ([Notifications](notifications.md)).
 
 ### An alert opened and resolved by itself. Is something wrong?
 

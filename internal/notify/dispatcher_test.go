@@ -722,3 +722,19 @@ func TestOIDCAlertURL(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDispatcher_rejected(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, "")
+		r.channel("Phone", "info", true)
+		r.alert("disk", "warning", "Disk")
+		r.fail["Phone"] = errRejected
+		r.pass()
+		wantLines(t, "rejection", r.events(), "error: Couldn't notify Phone about: Disk (the service rejected the message)")
+		delete(r.fail, "Phone")
+		time.Sleep(time.Minute)
+		r.pass()
+		wantLines(t, "no retry", r.take())
+	})
+}

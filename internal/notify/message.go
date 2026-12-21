@@ -185,11 +185,16 @@ func Reason(err error) string {
 		return "couldn't find the server"
 	case errors.As(err, &net_):
 		return "couldn't reach the server"
+	case errors.Is(err, errRejected):
+		return "the service rejected the message"
 	case errors.Is(err, errBadConfig):
 		return "the channel's settings are wrong"
 	}
 	return "it failed"
 }
+
+// errRejected marks a message that cannot succeed by retrying the same input.
+var errRejected = errors.New("the service rejected the message")
 
 // errBadConfig marks an error that comes from a channel that can't send
 // because of how it's set up.

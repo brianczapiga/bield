@@ -6,6 +6,7 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 
 ### Added
 
+- Bield can send alerts to a Pushover user or delivery group ([#306](https://github.com/manasseh-fikadu/bield/issues/306)).
 - MCP clients can connect to `/mcp` over Streamable HTTP when you enable it with OIDC. Tools are read-only by default ([#303](https://github.com/manasseh-fikadu/bield/issues/303)).
 - The menu on your name has **Healthy in green**. Turn it on to paint online status, healthy labels and the live indicator green. It's off until you do, and this browser remembers it. Charts, the lines on the network map, and the map in another dashboard stay as they are.
 
