@@ -50,7 +50,8 @@
 				Agents 1.7.0 or newer on Linux and macOS look at their machine's listening ports and ask
 				each runner on 127.0.0.1 for its models. They send the runner, its port, process name,
 				service or container and model names, never process arguments, environment or files. Turning
-				it off drops what they sent.
+				it off drops what they sent. The machine Bield runs on needs an agent for this too, though
+				Bield measures it itself.
 			</span>
 		</label>
 		<Switch id="{id}-find" bind:checked={draft.value.find} />

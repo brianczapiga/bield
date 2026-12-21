@@ -7,6 +7,7 @@
 	import { isAdmin } from '#lib/access.js';
 	import { request } from '#lib/api/client.js';
 	import type { InferenceList, InferenceModel, InferenceRunner } from '#lib/api/types.js';
+	import AddAgent from '#lib/devices/AddAgent.svelte';
 	import { ago, bytes, timeOfDay } from '#lib/format.js';
 	import {
 		choices,
@@ -103,6 +104,7 @@
 	const name = $derived(list ? clientNames(list) : (_: InferenceRunner, m: InferenceModel) => m.id);
 	const picks = $derived(list ? choices(list) : { machines: [], kinds: [] });
 	const windows = $derived(windowsMachines(live.snapshot?.devices ?? []));
+	const hub = $derived(live.snapshot?.devices.find((d) => d.measuredBy === 'hub'));
 
 	const tones: Record<string, Tone> = {
 		up: 'green',
@@ -159,6 +161,14 @@
 			<EmptyState title="No runners found" icon={Cpu}>
 				Bield looks for {runnerNames.join(', ')} and other OpenAI-compatible servers on the machines with
 				agent 1.7.0 or newer on Linux and macOS.
+				{#if hub}
+					{hub.name}, which Bield runs on and measures itself, needs an agent for this too.
+					{#if isAdmin(page.data.me)}
+						<div class="mt-3">
+							<AddAgent device={hub} label="Install the agent" variant="primary" size="xs" />
+						</div>
+					{/if}
+				{/if}
 			</EmptyState>
 		</Card>
 	{:else}

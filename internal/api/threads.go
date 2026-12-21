@@ -102,10 +102,14 @@ func (h *handler) stillEnrolled(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // hubBeat answers the heartbeat of an agent on the machine Bield runs on,
-// which is there to read the coding tools: Bield measures the machine itself,
-// so only the heartbeat's threads count.
+// which is there to read the coding tools or find model runners: Bield
+// measures the machine itself, so only the heartbeat's threads and runners
+// count.
 func (h *handler) hubBeat(w http.ResponseWriter, r *http.Request) {
-	reply := heartbeatReply{Coding: &codingFlag{Enabled: true}}
+	var reply heartbeatReply
+	if h.codingEnabled(r, store.HubID) {
+		reply.Coding = &codingFlag{Enabled: true}
+	}
 	var hb struct {
 		Threads   json.RawMessage `json:"threads"`
 		Inference json.RawMessage `json:"inference"`

@@ -403,6 +403,10 @@ test('the inference page says when the switch is off or nothing is found', async
 	await page.goto('/inference');
 	await expect(main.getByText('No runners found')).toBeVisible();
 	await expect(main.getByText(/Bield looks for Ollama, LM Studio, vLLM/)).toBeVisible();
+	await expect(
+		main.getByText(/which Bield runs on and measures itself, needs an agent/)
+	).toBeVisible();
+	await expect(main.getByRole('button', { name: 'Install the agent' })).toBeVisible();
 	expect(problems).toEqual([]);
 });
 

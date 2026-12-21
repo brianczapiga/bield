@@ -34,14 +34,14 @@ func (h *handler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if historyID == store.HubID && h.opts.Feed.measuresHub() {
-		if h.codingEnabled(r, historyID) {
-			// An agent that's here to read the coding tools, which Bield
-			// can't do itself. Its metrics are Bield's own to measure, so
-			// only its threads are taken.
-			h.hubBeat(w, r)
+		if h.refusesAgent(r, historyID) {
+			h.writeJSON(w, r, http.StatusConflict, ErrorBody{Error: measuresItself})
 			return
 		}
-		h.writeJSON(w, r, http.StatusConflict, ErrorBody{Error: measuresItself})
+		// An agent that's here to read the coding tools or find model
+		// runners, which Bield can't do itself. Its metrics are Bield's own
+		// to measure, so they're left out.
+		h.hubBeat(w, r)
 		return
 	}
 
@@ -85,15 +85,16 @@ func (h *handler) heartbeat(w http.ResponseWriter, r *http.Request) {
 
 // refusesAgent reports whether a machine can't have an agent, because Bield
 // runs on it and measures it itself. It can if an admin turned on coding
-// tools for it, which only an agent can read.
+// tools for it, or finding model runners, which only an agent can do.
 func (h *handler) refusesAgent(r *http.Request, historyID string) bool {
-	return historyID == store.HubID && h.opts.Feed.measuresHub() && !h.codingEnabled(r, historyID)
+	return historyID == store.HubID && h.opts.Feed.measuresHub() && !h.codingEnabled(r, historyID) && !h.findRunners(r)
 }
 
 // Why a machine can't have an agent, or not yet.
 const (
 	notOnTailnet   = "this machine isn't on the tailnet as Bield last saw it"
-	measuresItself = "Bield runs on this machine and measures it itself, so it doesn't need the agent"
+	measuresItself = "Bield runs on this machine and measures it itself, so it only takes an agent there " +
+		"while AI usage is on for the machine, or finding model runners is on in Settings"
 )
 
 // newEnrollmentCode answers POST /api/agent/codes with the commands that
