@@ -3,6 +3,7 @@
 package main
 
 import (
+	"image/png"
 	"net/http"
 	"strings"
 	"testing"
@@ -25,6 +26,14 @@ func TestServe_ui(t *testing.T) {
 
 	if code != http.StatusOK || !strings.Contains(body, "_app/immutable/") {
 		t.Errorf("GET /devices on the tailnet = %d, want 200 and the app's page:\n%s", code, body)
+	}
+	if !strings.Contains(body, `rel="apple-touch-icon" href="/apple-touch-icon.png"`) {
+		t.Error("missing Apple touch icon in the app's HTML")
+	}
+	code, icon := get(t, tn.Client(laptopIP), tailnettest.URL+"/apple-touch-icon.png")
+	cfg, err := png.DecodeConfig(strings.NewReader(icon))
+	if code != http.StatusOK || err != nil || cfg.Width != 180 || cfg.Height != 180 {
+		t.Errorf("GET /apple-touch-icon.png = %d, %dx%d, %v; want a 180x180 PNG", code, cfg.Width, cfg.Height, err)
 	}
 	if strings.Contains(log.String(), "built without the web UI") {
 		t.Errorf("runServe() found no web UI in a ui build; log:\n%s", log)
