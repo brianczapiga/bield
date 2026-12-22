@@ -1,6 +1,8 @@
 # Bield and Tailscale
 
-Bield gets everything about your tailnet from Tailscale: the devices, how traffic reaches each one, and who is signing in. It connects in one of two modes, set with `--tailscale` or `BIELD_TAILSCALE`.
+With [OpenID Connect](configuration.md#openid-connect), Bield still needs one of the two node modes below. Only dashboard sign-in changes.
+
+By default, Bield gets everything about your tailnet from Tailscale: the devices, how traffic reaches each one, and who is signing in. It connects in one of two modes, set with `--tailscale` or `BIELD_TAILSCALE`.
 
 | | Embedded (default) | Host |
 | --- | --- | --- |
@@ -31,7 +33,28 @@ The node's name is `bield`, or whatever you set with `--hostname` or `BIELD_HOST
 
 ### HTTPS
 
-Turn on MagicDNS and HTTPS certificates in the [DNS settings](https://login.tailscale.com/admin/dns) of the admin console. Bield then serves the app on port 443 with its own certificate and redirects port 80 to it. Without them, it serves plain HTTP on port 80. WireGuard still encrypts that traffic, but browsers treat the page as insecure. Headscale never makes certificates, so on Headscale it's always plain HTTP.
+Turn on MagicDNS and HTTPS certificates in the [DNS settings](https://login.tailscale.com/admin/dns) of the admin console. Bield then serves the app on port 443 with its own certificate and redirects port 80 to it. Without them, it serves plain HTTP on port 80. WireGuard still encrypts that traffic, but browsers treat the page as insecure. Headscale doesn't issue certificates for node names. You can supply your own certificate in either embedded or host mode.
+
+#### Use your own certificate
+
+Set both environment variables before running Bield.
+
+```dotenv
+BIELD_TLS_CERT_FILE=/run/bield/tls.crt
+BIELD_TLS_KEY_FILE=/run/bield/tls.key
+```
+
+Use a PEM certificate chain with the leaf first and a matching unencrypted PEM key. The certificate must cover the node's full MagicDNS name, or the tailnet IP Bield uses when MagicDNS is off. Both browsers and machines running the agent must trust the issuer. Restrict access to the private key.
+
+- **Docker Compose** — Put the two lines above in the `.env` file beside `compose.yaml` or `compose.host.yaml`. Put `tls.crt` and `tls.key` in `/etc/bield/tls/` on the host and uncomment the read-only mount in the Compose file. The container runs as UID 65532, which must be able to read both files. Recreate the container with `docker compose up -d` (add `-f compose.host.yaml` before `up` for host mode).
+- **Install script** — Set both paths in `/etc/bield/bield.env` using the actual paths on the machine. Make both files readable by the `bield` user and restart the service.
+- **Command line** — Export both variables in the shell that starts Bield.
+
+The files take precedence over automatic certificates. Embedded mode serves HTTPS on port 443 and redirects port 80. Host mode keeps the configured port. Editor ports also use the certificate. The local setup page is unchanged. Demo mode does not accept these settings.
+
+**Existing agents** that enrolled over HTTP stop reporting when you switch to HTTPS. On each machine, change `SERVER_URL` in the [agent settings](configuration.md#the-agent) to the new HTTPS address and restart the agent, or enroll it again. Keep the configured port in the URL in host mode. The agent does not follow the HTTP redirect in embedded mode.
+
+Bield refuses to start serving if the files are missing, invalid, expired or for another name. The dashboard and editor ports share one certificate. Bield checks for replacements on new TLS handshakes at most once a minute. If renewal fails, Bield logs a warning and keeps using the previous certificate until it expires. It never falls back to HTTP when certificate files are configured.
 
 ### Tailnet policy
 
@@ -67,7 +90,7 @@ bield serve --tailscale host
 
 Bield uses the machine's Tailscale through its local socket and listens on the machine's tailnet IPs, port 4700 by default (`--port` or `BIELD_PORT`). Tailscale must be running with a TUN device, not `--tun=userspace-networking`, so that those IPs exist on the machine. If Tailscale is logged out, Bield waits for `tailscale up`.
 
-Bield serves HTTPS with the machine's certificate if the tailnet has HTTPS turned on and Tailscale lets Bield fetch it. Root can always fetch it. For another user, make that user the Tailscale operator:
+Unless you [supply a certificate](#use-your-own-certificate), Bield serves HTTPS with the machine's certificate if the tailnet has HTTPS turned on and Tailscale lets Bield fetch it. Root can always fetch it. For another user, make that user the Tailscale operator:
 
 ```sh
 sudo tailscale set --operator=$USER
@@ -82,7 +105,7 @@ Your tailnet is the login. For every request, Bield asks Tailscale which device 
 - A device that belongs to a user signs that user in, as everywhere on Tailscale: anyone using your laptop is you to Bield.
 - Tagged devices, which belong to no one, and addresses Tailscale doesn't know are anonymous.
 - Bield's own node is anonymous too. In host mode, that node is the machine Bield runs on, so open Bield from another device. Any program on that machine can connect to Bield, and it shouldn't count as the machine's owner.
-- A request that carries an [API token](cli.md#api-tokens) acts as that token instead, from any device, with the token's role and never more than its maker's. It's the one thing in a request that changes who Bield thinks is asking, and only an admin can make one.
+- A request that carries an [API token](cli.md#api-tokens) acts as that token instead, from any device, with its assigned role. Tokens created through Tailscale are also limited by their maker's current role. It's the one thing in a request that changes who Bield thinks is asking, and only an admin can make one.
 - `GET /api/me` says who Bield thinks you are, or why you're anonymous.
 
 Tailscale identifies devices, not the people or programs using them, so anything running on a device you're logged in to acts as you. If a server runs other people's code, give its Tailscale node a tag, so that connections from it are anonymous.

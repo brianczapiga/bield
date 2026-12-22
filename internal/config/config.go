@@ -59,6 +59,7 @@ const (
 
 // Config holds the hub's settings.
 type Config struct {
+	OIDC OIDC
 	// Tailscale is how Bield joins the tailnet: Embedded or Host.
 	Tailscale string
 	// Hostname is the embedded node's name on the tailnet.
@@ -68,6 +69,8 @@ type Config struct {
 	// mode uses whatever control server the machine's Tailscale is logged in
 	// to, so it has none.
 	ControlURL string
+	// TLSCertFile and TLSKeyFile override automatic HTTPS on tailnet listeners.
+	TLSCertFile, TLSKeyFile string
 	// SetupListen is the local TCP address of the first-run page, which
 	// embedded mode serves until Bield is logged in to the tailnet.
 	SetupListen string
@@ -127,6 +130,8 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 	// A bad BIELD_PORT only matters if --port doesn't replace it.
 	port, portErr := envInt(getenv, "BIELD_PORT", DefaultPort)
 	var cfg Config
+	cfg.TLSCertFile = getenv("BIELD_TLS_CERT_FILE")
+	cfg.TLSKeyFile = getenv("BIELD_TLS_KEY_FILE")
 	fs.StringVar(&cfg.Tailscale, "tailscale", envOr(getenv, "BIELD_TAILSCALE", DefaultTailscale),
 		"`mode`: \"embedded\" joins the tailnet as its own machine, \"host\" uses this machine's Tailscale (env BIELD_TAILSCALE)")
 	fs.StringVar(&cfg.Hostname, "hostname", envOr(getenv, "BIELD_HOSTNAME", DefaultHostname),
@@ -189,6 +194,14 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 		return Config{}, fmt.Errorf("editor ports: %w", err)
 	}
 	cfg.EditorPorts = ports
+	cfg.OIDC, err = parseOIDC(getenv)
+	if err != nil {
+		return Config{}, err
+	}
+	if cfg.Demo && cfg.OIDC.Mode != "" {
+		return Config{}, errors.New("demo mode cannot use OIDC")
+	}
+
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
 	}
@@ -196,6 +209,12 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 }
 
 func (cfg Config) validate() error {
+	if (cfg.TLSCertFile == "") != (cfg.TLSKeyFile == "") {
+		return errors.New("set BIELD_TLS_CERT_FILE and BIELD_TLS_KEY_FILE together")
+	}
+	if cfg.Demo && cfg.TLSCertFile != "" {
+		return errors.New("TLS certificate files are for tailnet listeners only")
+	}
 	if err := cfg.validateMode(); err != nil {
 		return err
 	}

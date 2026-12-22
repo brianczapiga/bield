@@ -4,6 +4,10 @@ If you use AI tools on your machines, for coding or for anything else they're us
 
 It's off until an admin turns it on for a machine, and it needs agent 1.4.0 or newer on that machine, or 1.5.0 for Gemini CLI, Grok, Muse and Antigravity. That includes the machine Bield runs on: Bield measures that one itself and has no agent there, but once you turn it on for that machine, it can have one, whose metrics Bield leaves out. Until that agent has sent its first numbers, the machine's card has an **Install the agent** button.
 
+On [Windows](agent.md#choosing-whose-sessions-to-read), agent 1.7.0 and newer read Claude Code and Codex. A desktop session counts when it writes the same local session files. Ordinary chats in Claude or ChatGPT don't count. The first read can take a while. The agent sends totals as it goes and keeps sending heartbeats and live threads. Sending the same hourly totals again doesn't add to them.
+
+On Windows, the installed agent saves its place in each log under `sessions-v1` beside `env`. It keeps counters, project names, model and session IDs, response IDs and the details it needs to resume counting. It doesn't save prompts or replies. After a restart it reads the checkpoints and any new lines. If a log is truncated or a checkpoint is damaged, it reads that log again. Turning **Watch** off clears the checkpoints once the agent hears from the hub. Without a settings file or if the folder isn't writable, the agent keeps its place in memory only. `-SessionsPrint` always reads the files afresh.
+
 ## Turning it on
 
 Open the machine's page, find the **AI usage** card, and switch on **Watch**. Only admins can. To turn it on for every machine that has an agent at once, press **Watch all** on the **AI usage** page under **Devices**, which shows when some aren't watched, or run `bield ai watch`. `bield ai unwatch --yes` turns it off on every machine. The card is far down the page, so a link under the machine's name, **AI usage**, jumps to it, and says what it holds: the cost, and how many sessions are live. The card shows the last 24 hours, 7, 30 or 90 days, or a year, and your browser remembers the one you pick for every machine's card. The machine's next heartbeat tells its agent to start, and the first numbers arrive within a couple of minutes. Update the agent first if the machine runs an older one (**Update** on the [Agents page](agent.md#the-agents-page)).
@@ -47,9 +51,11 @@ bash ~/.local/share/bield-agent/agent.sh --threads-print
 bash ~/.local/share/bield-agent/agent.sh --inference-print
 ```
 
-On Windows, in the folder the agent is in:
+On Windows, in the folder the agent is in, to check your own sessions and the machine's runners:
 
 ```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File agent.ps1 -SessionsPrint
+powershell -NoProfile -ExecutionPolicy Bypass -File agent.ps1 -ThreadsPrint
 powershell -NoProfile -ExecutionPolicy Bypass -File agent.ps1 -InferencePrint
 ```
 

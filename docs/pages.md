@@ -86,7 +86,7 @@ The **health score** is the share of live checks that pass, rounded down. It's h
 
 ## Threads
 
-The live sessions of Claude Code, Codex, OpenCode and Pi on the machines whose AI tools Bield watches, with agent 1.6.0 or newer on Linux or macOS: one card per machine, threads waiting on you first, then working, then idle. The counts at the top are of every thread that's up to date, and the search and filters are in the page's address, so a link keeps them. A working thread with no activity for 10 minutes or more says how long it has been quiet, since no tool writes down a permission prompt. A machine whose agent stopped reporting is greyed, with when it was last seen. The page updates with the live stream. See [Threads](threads.md).
+Bield shows live sessions on the machines whose AI tools it watches. On Linux and macOS, agent 1.6.0 or newer reports Claude Code, Codex, OpenCode and Pi. On Windows, agent 1.7.0 or newer reports Claude Code and Codex. Each machine has a card with threads waiting on you first, then working, then idle. The counts at the top are of every thread that's up to date, and the search and filters are in the page's address, so a link keeps them. A working thread with no activity for 10 minutes or more says how long it has been quiet, since no tool writes down a permission prompt. A machine whose agent stopped reporting is greyed, with when it was last seen. The page updates with the live stream. See [Threads](threads.md).
 
 ## Inference
 

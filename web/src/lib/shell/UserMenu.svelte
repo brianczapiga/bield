@@ -1,5 +1,8 @@
 <!-- Who's signed in, at the foot of the sidebar, as a row that opens a menu with their details. -->
 <script lang="ts">
+	import { changeSession } from '#lib/api/client.js';
+	import { toast } from '#lib/toast.svelte.js';
+	import LogOut from '@lucide/svelte/icons/log-out';
 	import Bug from '@lucide/svelte/icons/bug';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import { page } from '$app/state';
@@ -62,6 +65,17 @@
 	{#if isAdmin(me)}
 		<!-- An API URL, not an app route, so the browser loads it, not SvelteKit's router. -->
 		<MenuItem href="/api/debug/tailnet" reload icon={Bug}>Tailnet debug info</MenuItem>
+	{/if}
+	{#if me?.auth_mode === 'oidc' || me?.auth_mode === 'both'}
+		<MenuItem
+			icon={LogOut}
+			onSelect={() =>
+				void changeSession('oidc/logout').catch(() =>
+					toast('Couldn’t sign out. Try again.', 'error')
+				)}
+		>
+			Sign out
+		</MenuItem>
 	{/if}
 	{#if live.snapshot}
 		<MenuSeparator />

@@ -29,8 +29,9 @@ import (
 // after Bield, not the machine.
 type Embedded struct {
 	localAPI
-	srv *tsnet.Server
-	log *slog.Logger
+	files *fileSource
+	srv   *tsnet.Server
+	log   *slog.Logger
 
 	mu       sync.Mutex
 	redirect *http.Server // serves port 80 when the app is on HTTPS
@@ -38,6 +39,7 @@ type Embedded struct {
 
 // EmbeddedOptions configures NewEmbedded.
 type EmbeddedOptions struct {
+	TLS TLSFiles
 	// Dir is the directory that keeps the node's keys and state.
 	Dir string
 	// Hostname is the node's name on the tailnet, and the first label of its
@@ -77,7 +79,7 @@ func NewEmbedded(opts EmbeddedOptions) (*Embedded, error) {
 	if err != nil {
 		return nil, errors.Join(err, srv.Close())
 	}
-	return &Embedded{lc: lc, srv: srv, log: log}, nil
+	return &Embedded{lc: lc, files: newFileSource(opts.TLS), srv: srv, log: log}, nil
 }
 
 // Status is localAPI.Status, plus marking the peer that is this machine.
@@ -118,8 +120,8 @@ func (e *Embedded) Dial(ctx context.Context, network, addr string) (net.Conn, er
 	return e.srv.Dial(ctx, network, addr)
 }
 
-// Listen waits until the node is on the tailnet. If the tailnet has HTTPS
-// certificates turned on, the app is served on port 443 and port 80 redirects
+// Listen waits until the node is on the tailnet. With certificate files or
+// tailnet HTTPS enabled, the app runs on port 443 and port 80 redirects
 // to it. Otherwise the app is served over plain HTTP on port 80, which
 // WireGuard still encrypts.
 func (e *Embedded) Listen(ctx context.Context) (net.Listener, string, error) {
@@ -128,7 +130,14 @@ func (e *Embedded) Listen(ctx context.Context) (net.Listener, string, error) {
 		return nil, "", err
 	}
 	domain, ok := certDomain(st)
-	if !ok {
+	getCert := e.lc.GetCertificate
+	if e.files != nil {
+		domain = hostForURL(st)
+		getCert, err = e.files.source(domain, e.log)
+		if err != nil {
+			return nil, "", err
+		}
+	} else if !ok {
 		e.log.Warn(noHTTPSMessage(e.controlURL(ctx)))
 		ln, err := e.srv.Listen("tcp", ":80")
 		if err != nil {
@@ -152,19 +161,20 @@ func (e *Embedded) Listen(ctx context.Context) (net.Listener, string, error) {
 	e.mu.Unlock()
 	go func() { _ = redirect.Serve(plain) }()
 
-	// Get the certificate now, so the first visitor doesn't wait for it.
-	go func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), certTimeout)
-		defer cancel()
-		if _, _, err := e.lc.CertPair(ctx, domain); err != nil {
-			e.log.Warn("get an HTTPS certificate", "domain", domain, "error", err)
-		}
-	}()
-	return tlsListener(ln, e.lc.GetCertificate), url, nil
+	if e.files == nil {
+		// Get the certificate now, so the first visitor doesn't wait for it.
+		go func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), certTimeout)
+			defer cancel()
+			if _, _, err := e.lc.CertPair(ctx, domain); err != nil {
+				e.log.Warn("get an HTTPS certificate", "domain", domain, "error", err)
+			}
+		}()
+	}
+	return tlsListener(ln, getCert), url, nil
 }
 
-// ListenPort listens on port of the node, over HTTPS if the tailnet has
-// HTTPS certificates turned on, as Listen does.
+// ListenPort uses the same certificate settings as the dashboard.
 func (e *Embedded) ListenPort(ctx context.Context, port int) (net.Listener, string, error) {
 	st, err := waitRunning(ctx, e.lc, func(ipn.State) {})
 	if err != nil {
@@ -173,6 +183,9 @@ func (e *Embedded) ListenPort(ctx context.Context, port int) (net.Listener, stri
 	ln, err := e.srv.Listen("tcp", ":"+strconv.Itoa(port))
 	if err != nil {
 		return nil, "", err
+	}
+	if e.files != nil {
+		return e.files.wrap(ln, hostForURL(st), port, e.log)
 	}
 	if domain, ok := certDomain(st); ok {
 		return tlsListener(ln, e.lc.GetCertificate), appURL("https", domain, port), nil

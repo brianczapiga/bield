@@ -16,7 +16,7 @@ docker compose up -d
 docker compose logs bield
 ```
 
-The first time, the log has a link to log Bield in to Tailscale. Open it, and Bield is at `https://bield.<your-tailnet>.ts.net`. To skip the link, create a `.env` file next to `compose.yaml` with an [auth key](https://tailscale.com/kb/1085/auth-keys), which Bield only uses the first time it starts:
+The first time, the log has a link to log Bield in to Tailscale. Open it, and Bield is at `https://bield.<your-tailnet>.ts.net`, for devices connected to the same tailnet ([if it doesn't open](faq.md#bields-tsnet-address-doesnt-open)). To skip the link, create a `.env` file next to `compose.yaml` with an [auth key](https://tailscale.com/kb/1085/auth-keys), which Bield only uses the first time it starts:
 
 ```sh
 TS_AUTHKEY=tskey-auth-...
@@ -24,7 +24,7 @@ TS_AUTHKEY=tskey-auth-...
 
 A key for a tagged node means Bield has no owner to make its admin, so also set `BIELD_ADMINS` in `.env` ([Admins and viewers](tailscale.md#admins-and-viewers)). `BIELD_HOSTNAME` renames the node. With [Headscale](headscale.md), set `BIELD_CONTROL_URL` to your server's address in `.env` too, and use a pre-auth key for `TS_AUTHKEY`.
 
-Bield also serves a login page inside the container, on `127.0.0.1:4700`, which isn't published, so the link in the log is the way in. If you do publish it, publish it on the host's loopback only (`127.0.0.1:4700:4700`) and set `BIELD_SETUP_LISTEN=0.0.0.0:4700`: until Bield is logged in, anyone who can open that page can add it to their own tailnet.
+Bield also serves a login page inside the container, on `127.0.0.1:4700`, which isn't published, so <http://127.0.0.1:4700> doesn't open on the host and the link in the log is the way in. If you do publish it, publish it on the host's loopback only (`127.0.0.1:4700:4700`) and set `BIELD_SETUP_LISTEN=0.0.0.0:4700`: until Bield is logged in, anyone who can open that page can add it to their own tailnet.
 
 ## Host mode
 

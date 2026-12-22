@@ -1,6 +1,7 @@
 // A container's logs as they stream in: the lines the viewer keeps, and
 // whether the stream is open. Make one, and call `connect` in an `$effect`.
 
+import { auth } from '#lib/auth.svelte.js';
 import { untrack } from 'svelte';
 import type { DockerLogLine, DockerStreamEnd, DockerStreamFailure } from '#lib/api/types.js';
 import { backoff } from '#lib/backoff.js';
@@ -222,6 +223,7 @@ export class LogStream {
 				return null;
 			}
 			const body: { error?: string } = await res.json().catch(() => ({}));
+			auth.handle(res.status, body);
 			// A hub that is starting or stopping answers 502 to a proxy, with no message.
 			return body.error ?? null;
 		} catch {

@@ -127,8 +127,11 @@ func (h *handler) hubBeat(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, r, http.StatusOK, reply)
 }
 
-// threadsSince is the first agent that reports threads.
-const threadsSince = "v1.6.0"
+// The first agent versions that report threads on each platform.
+const (
+	threadsSince        = "v1.6.0"
+	windowsThreadsSince = "v1.7.0"
+)
 
 // listThreads answers GET /api/threads with the threads of every machine. A
 // viewer's titles are the tool and the start of the ID, and q only searches
@@ -171,7 +174,7 @@ func (h *handler) listThreads(w http.ResponseWriter, r *http.Request) {
 		}
 		switch {
 		case reports:
-		case d.OS == "windows":
+		case d.OS == "windows" && (d.Agent == nil || semver.Compare("v"+d.Agent.Version, windowsThreadsSince) < 0):
 			td.Reason = NoThreadsWindows
 		case !watched[key]:
 			td.Reason = NoThreadsWatchOff

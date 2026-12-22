@@ -53,7 +53,13 @@ __AGENT_SCRIPT__
 '@
 [IO.File]::WriteAllText($AgentFile, $agentScript, $ascii)
 # The rename replaces an older env in one step.
-[IO.File]::WriteAllText("$Conf.new", "SERVER_URL=$ServerUrl`r`nSECRET=$Secret`r`nINTERVAL=15`r`n", $ascii)
+$settings = "SERVER_URL=$ServerUrl`r`nSECRET=$Secret`r`nINTERVAL=15`r`n"
+# Keep an administrator's choice of profiles and scan intervals when updating.
+$old = Read-Conf
+foreach ($key in 'BIELD_SESSION_HOMES', 'SESSIONS_INTERVAL', 'THREADS_INTERVAL', 'SESSIONS_DAYS') {
+  if ($old[$key]) { $settings += "$key=$($old[$key])`r`n" }
+}
+[IO.File]::WriteAllText("$Conf.new", $settings, [Text.Encoding]::UTF8)
 Move-Item -LiteralPath "$Conf.new" -Destination $Conf -Force
 
 [Console]::Out.WriteLine('Sending the first heartbeat ...')
@@ -82,4 +88,7 @@ Register-ScheduledTask -TaskName $Name -Description "Bield agent (heartbeats to 
   -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $Name
 [Console]::Out.WriteLine("Installed the scheduled task $Name, which runs the agent as SYSTEM from boot.")
+if (-not $old.BIELD_SESSION_HOMES) {
+  [Console]::Out.WriteLine("To watch Claude Code or Codex, set BIELD_SESSION_HOMES in $Conf to the profiles to read and restart the task.")
+}
 [Console]::Out.WriteLine('Done. This machine will appear as reporting on the dashboard within a few seconds.')

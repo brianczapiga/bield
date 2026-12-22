@@ -224,7 +224,11 @@ describe('troubleFirst', () => {
 });
 
 describe('eventActor', () => {
-	const cases: { e: { actor?: string; token?: string; via?: string }; want: string }[] = [
+	const cases: {
+		e: { actor?: string; actor_name?: string; token?: string; via?: string };
+		want: string;
+	}[] = [
+		{ e: { actor: 'oidc:hash', actor_name: 'Ada' }, want: 'by Ada' },
 		{ e: {}, want: '' },
 		{ e: { token: 'deploy' }, want: '' },
 		{ e: { actor: 'alice' }, want: 'by alice' },

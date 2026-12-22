@@ -20,8 +20,9 @@ import (
 // a TUN device (the default) rather than userspace networking.
 type Host struct {
 	localAPI
-	port int
-	log  *slog.Logger
+	files *fileSource
+	port  int
+	log   *slog.Logger
 
 	mu sync.Mutex
 	ln net.Listener
@@ -32,6 +33,7 @@ type Host struct {
 
 // HostOptions configures NewHost.
 type HostOptions struct {
+	TLS TLSFiles
 	// Port is the port to serve the app on, on each of the machine's tailnet
 	// IPs.
 	Port int
@@ -54,7 +56,7 @@ func NewHost(ctx context.Context, opts HostOptions) (*Host, error) {
 	if _, err := lc.StatusWithoutPeers(ctx); err != nil {
 		return nil, fmt.Errorf("connect to Tailscale on this machine: %w", err)
 	}
-	return &Host{lc: lc, port: opts.Port, log: log}, nil
+	return &Host{lc: lc, files: newFileSource(opts.TLS), port: opts.Port, log: log}, nil
 }
 
 // Connectivity runs the netcheck over the machine's own routes, unless
@@ -83,9 +85,8 @@ func (h *Host) Dial(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // Listen waits until the machine is on the tailnet and listens on its tailnet
-// IPs. The app is served over HTTPS with the machine's certificate if the
-// tailnet has HTTPS turned on and tailscaled lets Bield fetch it, and over
-// plain HTTP otherwise.
+// IPs. Supplied certificate files take precedence. Otherwise the app uses
+// the machine's certificate if tailscaled makes one available, or plain HTTP.
 func (h *Host) Listen(ctx context.Context) (net.Listener, string, error) {
 	st, err := waitRunning(ctx, h.lc, func(s ipn.State) {
 		if s == ipn.NeedsLogin || s == ipn.Stopped {
@@ -102,7 +103,12 @@ func (h *Host) Listen(ctx context.Context) (net.Listener, string, error) {
 	}
 
 	url := appURL("http", hostForURL(st), h.port)
-	if domain, ok := certDomain(st); ok {
+	if h.files != nil {
+		ln, url, err = h.files.wrap(ln, hostForURL(st), h.port, h.log)
+		if err != nil {
+			return nil, "", err
+		}
+	} else if domain, ok := certDomain(st); ok {
 		err := h.fetchCert(ctx, domain)
 		switch {
 		case local.IsAccessDeniedError(err):
@@ -141,6 +147,9 @@ func (h *Host) ListenPort(ctx context.Context, port int) (net.Listener, string, 
 	ln, err := listenOn(ctx, st.TailscaleIPs, port, h.log)
 	if err != nil {
 		return nil, "", err
+	}
+	if h.files != nil {
+		return h.files.wrap(ln, hostForURL(st), port, h.log)
 	}
 	h.mu.Lock()
 	domain := h.domain

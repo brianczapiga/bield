@@ -207,6 +207,20 @@ func TestPowerShellInstall(t *testing.T) {
 	if got := powerShellOut(t.Context(), t, "$t = Get-ScheduledTask -TaskName bield-agent; $t.Principal.UserId + ' ' + $t.Triggers[0].CimClass.CimClassName"); got != "SYSTEM MSFT_TaskBootTrigger" {
 		t.Errorf("the scheduled task runs as and starts on %q, want SYSTEM at boot", got)
 	}
+	// Both env and the sessions-v1 checkpoints inherit this ACL.
+	check := `$ErrorActionPreference = 'Stop'
+$acl = Get-Acl -LiteralPath ` + agent.PowerShellQuote(dir) + `
+if (-not $acl.AreAccessRulesProtected) { throw 'inherited permissions' }
+$ids = foreach ($ace in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+  if ($ace.AccessControlType -ne 'Allow' -or [int]$ace.InheritanceFlags -ne 3 -or $ace.PropagationFlags -ne 'None') {
+    throw 'expected an allow rule for this folder, subfolders and files'
+  }
+  $ace.IdentityReference.Value
+}
+($ids | Sort-Object) -join ' '`
+	if got := powerShellOut(t.Context(), t, check); got != "S-1-5-18 S-1-5-32-544" {
+		t.Errorf("install directory grants access to %q, want only SYSTEM and Administrators", got)
+	}
 
 	// The scheduled task sends the next heartbeats.
 	deadline := time.Now().Add(90 * time.Second)

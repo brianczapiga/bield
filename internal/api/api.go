@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"sync"
 	"time"
@@ -39,6 +40,11 @@ const maxBody = 1 << 20
 
 // Options configures the handler returned by New.
 type Options struct {
+	// AuthMode defaults to tailscale. Both and oidc require OIDC and OIDCPublicURL.
+	AuthMode           string
+	OIDC               OIDCProvider
+	OIDCPublicURL      string
+	OIDCTrustedProxies []netip.Addr
 	// Version is reported by GET /api/health.
 	Version string
 	// UI holds the built web app. If it's nil, UI routes explain how to build it.
@@ -119,10 +125,8 @@ type Options struct {
 	Logger *slog.Logger
 }
 
-// New returns the hub's HTTP handler, which serves only the tailnet: every
-// request is checked and identified with Tailscale (see guard), and every
-// route says who can use it (see routes). It panics if opts lacks a required
-// field.
+// New returns the hub's HTTP handler. The guard checks each request before
+// applying the route's access rules. It panics if opts lacks a required field.
 func New(opts Options) http.Handler {
 	h := newHandler(opts)
 	rt := newRouter(h)
@@ -137,6 +141,15 @@ func New(opts Options) http.Handler {
 }
 
 func newHandler(opts Options) *handler {
+	switch opts.AuthMode {
+	case "", "tailscale":
+	case "oidc", "both":
+		if opts.OIDC == nil || opts.OIDCPublicURL == "" {
+			panic("api.New: OIDC settings are required")
+		}
+	default:
+		panic("api.New: unknown AuthMode")
+	}
 	if opts.WhoIs == nil || opts.Snapshot == nil || opts.Feed == nil || opts.Store == nil || opts.Agents == nil ||
 		opts.Usage == nil || opts.Checks == nil || opts.Alerts == nil || opts.SSH == nil || opts.Docker == nil ||
 		opts.Settings == nil || opts.Notify == nil {
@@ -172,6 +185,9 @@ func newHandler(opts Options) *handler {
 // anyone, viewers or admins. A route that reads says which. A route that
 // changes something is always for admins.
 func (h *handler) routes(rt *router) {
+	if h.oidcEnabled() {
+		h.authRoutes(rt.mux)
+	}
 	rt.read("GET /api/health", anyone, h.health)
 	rt.read("GET /api/me", anyone, h.me)
 	rt.read("GET /api/stream", viewers, h.stream)
@@ -419,17 +435,25 @@ func (h *handler) me(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	mode, method := "", ""
+	if h.oidcEnabled() {
+		mode, method = h.opts.AuthMode, "tailscale"
+		if c.session != nil {
+			h.writeJSON(w, r, http.StatusOK, Me{AuthMode: mode, AuthMethod: "oidc", SignedIn: true, Login: c.login(), Name: c.session.id.Name, Role: c.role()})
+			return
+		}
+	}
 	if c.who == nil {
-		h.writeJSON(w, r, http.StatusOK, Me{Reason: c.reason})
+		h.writeJSON(w, r, http.StatusOK, Me{Reason: c.reason, AuthMode: mode, AuthMethod: method})
 		return
 	}
 	h.writeJSON(w, r, http.StatusOK, Me{
-		SignedIn: true,
-		Login:    c.who.LoginName,
-		Name:     c.who.DisplayName,
-		Device:   c.who.NodeName,
-		Role:     c.role(),
-		Reason:   c.reason,
+		AuthMode: mode, AuthMethod: method, SignedIn: true,
+		Login:  c.who.LoginName,
+		Name:   c.who.DisplayName,
+		Device: c.who.NodeName,
+		Role:   c.role(),
+		Reason: c.reason,
 	})
 }
 

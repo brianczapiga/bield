@@ -325,7 +325,7 @@ func writePowerShell(w http.ResponseWriter, script string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write([]byte(script)) //nolint:gosec // G705: a script, not a page, as its Content-Type and nosniff say.
+	_, _ = w.Write([]byte(script))
 }
 
 func writeScript(w http.ResponseWriter, script string) {
@@ -334,7 +334,7 @@ func writeScript(w http.ResponseWriter, script string) {
 	w.Header().Set("Cache-Control", "no-store")
 	// A failed write means the client went away, and there's no one left to
 	// tell.
-	_, _ = w.Write([]byte(script)) //nolint:gosec // G705: a script, not a page, as its Content-Type and nosniff say.
+	_, _ = w.Write([]byte(script))
 }
 
 // enroll answers POST /api/agent/enroll, which install.sh sends with its

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -192,6 +193,9 @@ func (rt *router) add(r route, next http.Handler) {
 // needs for it.
 func (h *handler) allow(r route, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if h.oidcEnabled() && (r.need == agentSecret || r.need == enrollCode || strings.HasPrefix(r.pattern, "GET /api/agent/")) {
+			req = h.machineCaller(req)
+		}
 		if r.need == agentSecret || r.need == enrollCode {
 			// Before the secret or code is looked at, so guessing one is slow too.
 			limit := h.limits.agent
@@ -213,6 +217,25 @@ func (h *handler) allow(r route, next http.Handler) http.Handler {
 		}
 		c := callerOf(req)
 		need := r.needs(req.Method)
+		if h.oidcEnabled() && c.token == nil && (need >= viewers || r.pattern == "GET /api/me") {
+			var ok bool
+			c, ok = h.dashboardCaller(w, req, c.selfID)
+			if !ok {
+				return
+			}
+			ctx := context.WithValue(req.Context(), callerKey{}, c)
+			if c.session != nil {
+				var cancel context.CancelFunc
+				ctx = store.WithActorName(ctx, c.login(), c.actorName())
+				ctx, cancel = context.WithDeadline(ctx, c.session.id.Expires)
+				defer cancel()
+				if r.people && strings.Contains(r.pattern, " /api/access") {
+					h.deny(w, req, http.StatusForbidden, "Local role management requires Tailscale sign-in")
+					return
+				}
+			}
+			req = req.WithContext(ctx)
+		}
 		if r.people && c.token != nil {
 			h.deny(w, req, http.StatusForbidden, PeopleOnly)
 			return
@@ -323,7 +346,7 @@ func denial(c caller, need level, method string) string {
 	default:
 		msg = "only Bield's admins can do this"
 	}
-	if c.who == nil {
+	if c.who == nil && c.session == nil {
 		msg += ", and Tailscale didn't say who you are"
 	}
 	return msg

@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/manasseh-fikadu/bield/internal/store"
 )
@@ -109,6 +110,10 @@ func (h *handler) loginParam(w http.ResponseWriter, r *http.Request) (string, bo
 	login, err := store.CleanLogin(r.PathValue("login"))
 	if err != nil {
 		h.writeJSON(w, r, http.StatusBadRequest, ErrorBody{Error: err.Error()})
+		return "", false
+	}
+	if strings.HasPrefix(login, "oidc:") {
+		h.deny(w, r, http.StatusForbidden, "OIDC roles are managed by the identity provider")
 		return "", false
 	}
 	return login, true

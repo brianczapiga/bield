@@ -20,11 +20,15 @@ type Health struct {
 
 // ErrorBody is the body of every API error response.
 type ErrorBody struct {
-	Error string `json:"error"`
+	Code     string `json:"code,omitempty"`
+	AuthMode string `json:"auth_mode,omitempty"`
+	Error    string `json:"error"`
 }
 
 // Me is the response to GET /api/me: who Bield thinks is asking.
 type Me struct {
+	AuthMode   string `json:"auth_mode,omitempty"`
+	AuthMethod string `json:"auth_method,omitempty"`
 	// SignedIn is false for an anonymous caller.
 	SignedIn bool `json:"signedIn"`
 	// Login is the caller's Tailscale login, such as alice@example.com.
@@ -42,8 +46,7 @@ type Me struct {
 	Reason string `json:"reason,omitempty"`
 	// Token is the name of the API token the request came with, if it came
 	// with one. Login is then the admin who made the token, Name is empty,
-	// and Role is what the token may do now: its own role, or its maker's if
-	// that's lower.
+	// and Role is the token's effective role.
 	Token string `json:"token,omitempty"`
 	// TokenRole is the role the token was made with, if the request came
 	// with one.
@@ -137,9 +140,11 @@ type APIToken struct {
 	Hint string `json:"hint"`
 	// Role is the most the token may do.
 	Role Role `json:"role"`
-	// ActsAs is what the token may do now: Role, or its maker's role if
-	// that's lower. It's empty if the token can't do anything, because it
-	// expired, was revoked, or its maker has no role.
+	// FixedRole means the token keeps its role until revoked or expired.
+	FixedRole bool `json:"fixedRole,omitempty"`
+	// MakerName is the display name of the issuing OIDC administrator.
+	MakerName string `json:"makerName,omitempty"`
+	// ActsAs is the effective role, empty if the token cannot be used.
 	ActsAs Role `json:"actsAs,omitempty"`
 	// CreatedBy is the login of the admin who made it.
 	CreatedBy string    `json:"createdBy"`
@@ -1634,6 +1639,8 @@ type Event struct {
 	DeviceID string `json:"deviceId,omitempty"`
 	// Actor is the login of who did it, if someone did. Only admins get it.
 	Actor string `json:"actor,omitempty" bield:"secret"`
+	// ActorName is the display name when the action was taken.
+	ActorName string `json:"actor_name,omitempty" bield:"secret"`
 	// Via is how the actor's request reached Bield when it wasn't the web app:
 	// ViaCLI for the command line and ViaMCP for bield mcp. It's what the
 	// client says in its User-Agent, so it labels the event and proves nothing.
@@ -3323,7 +3330,7 @@ const (
 	NoThreadsWatchOff NoThreads = "watch-off"
 	// NoThreadsAgentTooOld is an agent older than 1.6.0.
 	NoThreadsAgentTooOld NoThreads = "agent-too-old"
-	// NoThreadsWindows is a Windows machine, which has no threads.
+	// NoThreadsWindows is a Windows machine with an agent older than 1.7.0.
 	NoThreadsWindows NoThreads = "windows"
 )
 

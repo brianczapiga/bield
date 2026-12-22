@@ -52,8 +52,8 @@ func certDomain(st *ipnstate.Status) (string, bool) {
 func noHTTPSMessage(controlURL string) string {
 	if controlURL != "" {
 		// Headscale doesn't make certificates for tailnet names.
-		return "this tailnet's control server gives Bield no HTTPS certificate, as Headscale doesn't, " +
-			"so Bield is served over plain HTTP, which WireGuard still encrypts"
+		return "this control server doesn't issue HTTPS certificates, so Bield uses HTTP over WireGuard. " +
+			"Set BIELD_TLS_CERT_FILE and BIELD_TLS_KEY_FILE to use your own certificate"
 	}
 	return "HTTPS is off for this tailnet, so Bield is served over plain HTTP; " +
 		"turn on MagicDNS and HTTPS certificates in the Tailscale admin console to fix it"

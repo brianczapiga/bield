@@ -19,8 +19,13 @@ services:
       BIELD_TAILSCALE: host
       BIELD_PORT: ${BIELD_PORT:-4700}
       BIELD_ADMINS: ${BIELD_ADMINS:-}
+      BIELD_TLS_CERT_FILE: ${BIELD_TLS_CERT_FILE:-}
+      BIELD_TLS_KEY_FILE: ${BIELD_TLS_KEY_FILE:-}
     volumes:
       - bield-data:/data
+      # For your own certificate, set both TLS paths in .env and uncomment
+      # this mount. See docs/tailscale.md#use-your-own-certificate.
+      # - /etc/bield/tls:/run/bield:ro
       # The directory, not tailscaled.sock itself: tailscaled makes a new socket
       # when it restarts, and a mount of the old one would stay dead.
       - /var/run/tailscale:/var/run/tailscale

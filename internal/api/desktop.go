@@ -621,6 +621,8 @@ func (h *handler) runDesktop(ctx context.Context, conn *websocket.Conn, sess *de
 	defer roles.Stop()
 	for {
 		select {
+		case <-ctx.Done():
+			return closedByBrowser
 		case why := <-ended:
 			return why
 		case <-s.input:

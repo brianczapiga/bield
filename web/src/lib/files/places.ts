@@ -17,13 +17,16 @@ export interface Place {
 
 /** The folders worth a shortcut on a machine, by its OS. */
 export function quickPlaces(os: string, home: string | null): Place[] {
-	const common: Place[] = [
-		{ path: home ?? '~', label: 'Home', icon: House },
-		{ path: '/', label: 'Root', icon: HardDrive }
-	];
+	const homePlace: Place = { path: home ?? '~', label: 'Home', icon: House };
+	// The home folder can be one of the others, such as / on a chrooted SFTP server.
+	return [homePlace, ...folders(os).filter((p) => p.path !== homePlace.path)];
+}
+
+function folders(os: string): Place[] {
+	const root: Place = { path: '/', label: 'Root', icon: HardDrive };
 	if (os === 'macOS') {
 		return [
-			...common,
+			root,
 			{ path: '/Applications', label: 'Applications', icon: AppWindow },
 			{ path: '/Users', label: '/Users', icon: Users },
 			{ path: '/Volumes', label: '/Volumes', icon: HardDrive },
@@ -32,7 +35,7 @@ export function quickPlaces(os: string, home: string | null): Place[] {
 		];
 	}
 	return [
-		...common,
+		root,
 		{ path: '/tmp', label: '/tmp', icon: FolderClock },
 		{ path: '/var/log', label: '/var/log', icon: ScrollText },
 		{ path: '/etc', label: '/etc', icon: Settings },

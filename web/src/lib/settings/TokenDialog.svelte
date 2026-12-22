@@ -4,6 +4,7 @@
 	sees it, with how to use it.
 -->
 <script lang="ts">
+	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { makeToken } from '#lib/api/client.js';
@@ -167,7 +168,12 @@
 					/>
 				</Field>
 			</div>
-			<Field label="Role" hint="The most it can do. It never does more than you can.">
+			<Field
+				label="Role"
+				hint={page.data.me?.auth_method === 'oidc'
+					? 'This token keeps its role even if you sign out or lose access. Any admin can revoke it.'
+					: 'The most it can do. It never does more than you can.'}
+			>
 				<Select bind:value={role}>
 					{#each roles as r (r)}
 						<option value={r}>{roleLabel(r)}</option>

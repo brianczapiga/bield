@@ -42,13 +42,13 @@ You need a tailnet, which is Tailscale's, or a [Headscale](headscale.md) server 
 
 ### Do I have to open a port or set up a reverse proxy?
 
-No. Bield listens only on the tailnet. In embedded mode that's port 443 of its own node (with port 80 redirecting to it), or port 80 alone when the tailnet has no HTTPS certificates, and in host mode it's port 4700 on the machine's tailnet addresses. The login page that embedded mode shows at first is on `127.0.0.1:4700`, which is the machine itself. Bield trusts the tailnet to say who is connecting, so don't publish it on the open internet ([how to check](#how-do-i-keep-bield-off-the-public-internet)).
+No. Bield listens only on the tailnet. In embedded mode that's port 443 of its own node (with port 80 redirecting to it), or port 80 alone when no certificate is available, and in host mode it's port 4700 on the machine's tailnet addresses. The login page that embedded mode shows at first is on `127.0.0.1:4700`, which is the machine itself. Bield trusts the tailnet to say who is connecting, so don't publish it on the open internet ([how to check](#how-do-i-keep-bield-off-the-public-internet)).
 
 ### How do I keep Bield off the public internet?
 
 You don't have to do anything. Bield serves the app only on the tailnet, as the answer above says. Putting it on the open internet takes something you add:
 
-- A reverse proxy or a tunnel in front of it. Don't. Bield works out who is calling from the tailnet connection. Through a proxy it can't tell, so every caller is anonymous, and an anonymous caller still gets the app's files and the health check.
+- A reverse proxy or a tunnel in front of it. Tailscale sees the proxy's connection, so callers could share its privileges. Use [OIDC-only sign-in](configuration.md#openid-connect) if you need a proxy and keep the setup page private.
 - Docker's `ports:` for 4700 on all interfaces. Until Bield is logged in to Tailscale, anyone who opens that page can add Bield to their own tailnet. Publish it on the host's loopback only, `127.0.0.1:4700:4700`, or leave it unpublished ([Bield in Docker](docker.md)).
 - `BIELD_SETUP_LISTEN` set to more than loopback. Bield warns about it in its log.
 - `--demo-listen 0.0.0.0:4700` on a machine that anyone can reach. The demo takes everyone for an admin ([Demo mode](demo.md)).
@@ -59,13 +59,27 @@ To see what Bield listens on, run `sudo ss -tlnp | grep bield`. In embedded mode
 
 Use embedded if you aren't sure. It works anywhere, including in a container, and Bield shows up as its own machine. Use host mode when the machine already runs Tailscale and you want Bield to be that machine. [Bield and Tailscale](tailscale.md) has the table.
 
+### Bield's ts.net address doesn't open.
+
+Only devices on your tailnet can open it. If the browser says it can't find the address, or searches the web for it, check these on the device you're browsing from:
+
+1. Tailscale is connected, to the tailnet you logged Bield in to. `tailscale status` should list `bield`.
+2. The device uses Tailscale's DNS, which is what knows the name. On Linux, turn it on with `sudo tailscale set --accept-dns=true`. In the Tailscale app, look for **Use Tailscale DNS** in its settings.
+3. MagicDNS is on in the [DNS settings](https://login.tailscale.com/admin/dns).
+
+If `tailscale ping bield` gets an answer and the page still doesn't load, your tailnet policy may not let the device reach Bield ([Tailnet policy](tailscale.md#tailnet-policy)). The address to open is the `url` in the `bield is running` line of Bield's log.
+
+### The login page at 127.0.0.1:4700 doesn't open.
+
+With Docker, it isn't meant to: `compose.yaml` publishes no ports, so log in with the link in `docker compose logs bield` ([Bield in Docker](docker.md#embedded-mode)). Otherwise, open it on the machine Bield runs on, not on another one. Host mode has no login page.
+
 ### Bield asks me to log in to Tailscale every time it starts.
 
 It forgot its node, which lives in `tailscale/` in the data directory. In Docker that means the container has no volume for `/data`, or a different one each time. Use the volume in `compose.yaml`. With the install script, check that `/var/lib/bield` survives.
 
 ### The page says it's not secure, or the browser warns about HTTP.
 
-Bield serves HTTPS when the tailnet has HTTPS certificates turned on. Turn on MagicDNS and HTTPS in the [DNS settings](https://login.tailscale.com/admin/dns). Without them, Bield serves plain HTTP, which WireGuard still encrypts. Headscale makes no certificates, so it's always HTTP there. See [HTTPS](tailscale.md#https).
+Bield serves HTTPS when the tailnet has HTTPS certificates turned on. Turn on MagicDNS and HTTPS in the [DNS settings](https://login.tailscale.com/admin/dns). Without them, Bield serves plain HTTP, which WireGuard still encrypts. You can also [supply a certificate and key](tailscale.md#use-your-own-certificate), including on Headscale.
 
 ### Which systems does it run on?
 

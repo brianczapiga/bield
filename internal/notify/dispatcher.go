@@ -65,6 +65,8 @@ type Options struct {
 	// start with unless the settings have a public URL. If both are empty,
 	// messages have no link.
 	AppURL string
+	// OIDCPublicURL fixes the browser origin for sign-in and alert links.
+	OIDCPublicURL string
 	// Env is what senders reach servers with. If it's nil, they dial from
 	// this machine.
 	Env *Env
@@ -557,7 +559,7 @@ func (d *Dispatcher) message(s settings.Settings, j job, now time.Time) Message 
 
 // baseURL returns where Bield is, without a slash at the end, or "".
 func (d *Dispatcher) baseURL(s settings.Settings) string {
-	return strings.TrimSuffix(cmp.Or(s.General.PublicURL, d.opts.AppURL), "/")
+	return strings.TrimSuffix(cmp.Or(d.opts.OIDCPublicURL, s.General.PublicURL, d.opts.AppURL), "/")
 }
 
 // send sends m to c.

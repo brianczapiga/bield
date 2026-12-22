@@ -161,6 +161,39 @@ func TestServe_login(t *testing.T) {
 	}
 }
 
+func TestServe_loginInDocker(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		listen    string
+		wantSetup bool
+	}{
+		{name: "loopback, which only the container can open", listen: "127.0.0.1:0"},
+		{name: "every address, for a published port", listen: "0.0.0.0:0", wantSetup: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := testConfig(t, config.Embedded)
+			cfg.Installed = config.InstalledDocker
+			cfg.SetupListen = tt.listen
+			log := startServe(t, cfg, fakeTailnet(tailnet.StateNeedsLogin))
+
+			line := log.waitFor(t, "log Bield in to your tailnet")
+
+			if !strings.Contains(line, "login_url=https://login.tailscale.com/a/0123456789") {
+				t.Errorf("the login line doesn't give the login URL: %s", line)
+			}
+			if got := strings.Contains(line, "setup_page="); got != tt.wantSetup {
+				t.Errorf("the login line gives the setup page = %v, want %v: %s", got, tt.wantSetup, line)
+			}
+			if got := strings.Contains(log.String(), "serving the setup page"); got != tt.wantSetup {
+				t.Errorf("logged the setup page's address = %v, want %v; log:\n%s", got, tt.wantSetup, log)
+			}
+		})
+	}
+}
+
 func TestServe_firstAdmins(t *testing.T) {
 	t.Parallel()
 	const alice, bob, carol = "alice@example.com", "bob@example.com", "carol@example.com"

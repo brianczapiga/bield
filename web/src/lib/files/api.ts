@@ -1,6 +1,7 @@
 // The client for a device's files (internal/api/files.go). Failures throw an ApiError, whose
 // status tells "no permission" (403) from "gone" (404).
 
+import { auth } from '#lib/auth.svelte.js';
 import { ApiError, csrfHeaders, request } from '#lib/api/client.js';
 import type {
 	ArchiveToken,
@@ -97,6 +98,7 @@ export const filesApi = {
 async function readJson<T>(res: Response): Promise<T> {
 	const data: unknown = await res.json().catch(() => ({}));
 	if (!res.ok) {
+		auth.handle(res.status, data);
 		const message = (data as { error?: string }).error;
 		throw new ApiError(res.status, message ?? `${res.status} ${res.statusText}`);
 	}
@@ -188,6 +190,7 @@ export function uploadFile(
 			} catch {
 				// Not JSON: a proxy's error page.
 			}
+			auth.handle(xhr.status, body);
 			if (xhr.status >= 200 && xhr.status < 300) {
 				resolve(body as FileUpload);
 			} else {

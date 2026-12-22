@@ -1,5 +1,7 @@
 <script lang="ts">
 	import './layout.css';
+	import { signIn } from '#lib/auth.svelte.js';
+
 	import { Tooltip } from 'bits-ui';
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
@@ -17,9 +19,9 @@
 </svelte:head>
 
 <Tooltip.Provider delayDuration={300}>
-	{#if page.route.id === '/embed/map'}
+	{#if !signIn.prompt && page.route.id === '/embed/map'}
 		<EmbedFrame>{@render children()}</EmbedFrame>
-	{:else if canView(data.me)}
+	{:else if !signIn.prompt && canView(data.me)}
 		<Shell>{@render children()}</Shell>
 	{:else}
 		<NoAccess />

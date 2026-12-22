@@ -31,6 +31,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/hostmetrics"
 	"github.com/manasseh-fikadu/bield/internal/inference"
 	"github.com/manasseh-fikadu/bield/internal/notify"
+	"github.com/manasseh-fikadu/bield/internal/oidc"
 	"github.com/manasseh-fikadu/bield/internal/release"
 	"github.com/manasseh-fikadu/bield/internal/settings"
 	"github.com/manasseh-fikadu/bield/internal/ssh"
@@ -69,10 +70,12 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 // openNode starts the embedded node, or connects to the machine's tailscaled,
 // as cfg says.
 func openNode(ctx context.Context, cfg config.Config, logger *slog.Logger) (tailnet.Node, error) {
+	files := tailnet.TLSFiles{CertFile: cfg.TLSCertFile, KeyFile: cfg.TLSKeyFile}
 	if cfg.Tailscale == config.Host {
-		return tailnet.NewHost(ctx, tailnet.HostOptions{Port: cfg.Port, Logger: logger})
+		return tailnet.NewHost(ctx, tailnet.HostOptions{Port: cfg.Port, Logger: logger, TLS: files})
 	}
 	return tailnet.NewEmbedded(tailnet.EmbeddedOptions{
+		TLS:        files,
 		Dir:        filepath.Join(cfg.DataDir, "tailscale"),
 		Hostname:   cfg.Hostname,
 		ControlURL: cfg.ControlURL,
@@ -148,7 +151,12 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 			},
 			Logger: logger,
 		}), setupLn)
-		logger.Info("serving the setup page", "url", setupURL)
+		if cfg.Installed == config.InstalledDocker && loopback(setupLn.Addr()) {
+			// Nothing outside the container can open the container's loopback.
+			setupURL = ""
+		} else {
+			logger.Info("serving the setup page", "url", setupURL)
+		}
 		if !loopback(setupLn.Addr()) {
 			logger.Warn("other machines can reach the setup page, and until Bield is logged in, anyone who opens it "+
 				"can add Bield to their own tailnet; listen on 127.0.0.1 (in a container, publish the port on "+
@@ -188,8 +196,17 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 			return errors.Join(err, res.ln.Close(), srvs.stop(ctx))
 		}
 	}
-	if err := addFirstAdmins(ctx, st, node, cfg.Admins, logger); err != nil {
-		return errors.Join(err, res.ln.Close(), srvs.stop(ctx))
+	var provider *oidc.Service
+	if cfg.OIDC.Mode != "" {
+		provider, err = oidc.New(ctx, cfg.OIDC, st)
+		if err != nil {
+			return errors.Join(fmt.Errorf("configure OIDC: %w", err), res.ln.Close(), srvs.stop(ctx))
+		}
+	}
+	if cfg.OIDC.Mode != "oidc" {
+		if err := addFirstAdmins(ctx, st, node, cfg.Admins, logger); err != nil {
+			return errors.Join(err, res.ln.Close(), srvs.stop(ctx))
+		}
 	}
 	// Everything that follows reads what admins changed in the settings from
 	// here, so a change applies at once.
@@ -375,13 +392,14 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	// Notifications go out through the node too, so a channel can send to a
 	// server on the tailnet as well as to one on the internet.
 	notifier := notify.NewDispatcher(notify.Options{
-		Store:    st,
-		Open:     engine.Open,
-		Settings: prefs,
-		AppURL:   res.url,
-		Env:      notify.NewEnv(node.Dial),
-		Changed:  feed.Poke,
-		Logger:   logger,
+		Store:         st,
+		Open:          engine.Open,
+		Settings:      prefs,
+		AppURL:        res.url,
+		OIDCPublicURL: cfg.OIDC.PublicURL,
+		Env:           notify.NewEnv(node.Dial),
+		Changed:       feed.Poke,
+		Logger:        logger,
 	})
 	// The app checks requests against Bield's own names, from the first status.
 	select {
@@ -395,6 +413,11 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	wg.Go(func() { remote.Run(ctx) })
 	stopping := make(chan struct{})
 	app := srvs.start(api.New(api.Options{
+		AuthMode:           cmp.Or(cfg.OIDC.Mode, "tailscale"),
+		OIDC:               provider,
+		OIDCPublicURL:      cfg.OIDC.PublicURL,
+		OIDCTrustedProxies: cfg.OIDC.TrustedProxies,
+
 		Version:  buildVersion(),
 		UI:       ui,
 		DevUI:    devUI,
@@ -500,7 +523,8 @@ func addFirstAdmins(ctx context.Context, st *store.Store, tn tailnet.Tailnet, ad
 }
 
 // announceLogin logs the login URL each time Tailscale makes a new one, until
-// the node is on the tailnet.
+// the node is on the tailnet. setupURL is empty if nobody can open the setup
+// page.
 func announceLogin(ctx context.Context, tn tailnet.Tailnet, setupURL string, logger *slog.Logger) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
@@ -512,8 +536,12 @@ func announceLogin(ctx context.Context, tn tailnet.Tailnet, setupURL string, log
 			}
 			if st.LoginURL != "" && st.LoginURL != last {
 				last = st.LoginURL
-				logger.Info("log Bield in to your tailnet with the setup page or the login URL",
-					"setup_page", setupURL, "login_url", st.LoginURL)
+				if setupURL == "" {
+					logger.Info("log Bield in to your tailnet with the login URL", "login_url", st.LoginURL)
+				} else {
+					logger.Info("log Bield in to your tailnet with the setup page or the login URL",
+						"setup_page", setupURL, "login_url", st.LoginURL)
+				}
 			}
 		}
 		select {

@@ -67,7 +67,7 @@ function Invoke-Hub([string]$Method, [string]$Url, [string]$Token) {
 function Read-Conf {
   $settings = @{}
   if (Test-Path -LiteralPath $Conf -PathType Leaf) {
-    foreach ($line in Get-Content -LiteralPath $Conf) {
+    foreach ($line in Get-Content -LiteralPath $Conf -Encoding UTF8) {
       if ($line -match '^\s*([A-Z_]+)=(.*)$') { $settings[$Matches[1]] = $Matches[2].Trim() }
     }
   }
