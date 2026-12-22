@@ -105,7 +105,7 @@ func (h *handler) listInference(w http.ResponseWriter, r *http.Request) {
 // inferenceList returns the runners of every machine, or of the device with
 // the ID device if it isn't "".
 func (h *handler) inferenceList(r *http.Request, device string) InferenceList {
-	out := InferenceList{Find: h.findRunners(r), LeftOut: []InferenceLeftOut{}, Runners: []InferenceRunner{}}
+	out := InferenceList{Find: h.findRunners(r), BaseURL: h.appURL(r) + "/v1", LeftOut: []InferenceLeftOut{}, Runners: []InferenceRunner{}}
 	p := h.opts.Feed.fresh(r.Context())
 	if !out.Find || p == nil {
 		return out

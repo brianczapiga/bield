@@ -20,7 +20,12 @@ export interface AgentState {
 export function agentState(d: Device, now: number): AgentState {
 	const a = d.agent;
 	if (d.measuredBy === 'hub') {
-		return { label: 'Built in', status: 'online', detail: 'Bield runs here and measures it' };
+		const detail = 'Bield runs here and measures it';
+		return {
+			label: 'Built in',
+			status: 'online',
+			detail: a?.version ? `${detail} · agent v${a.version}` : detail
+		};
 	}
 	if (!a) {
 		return agentRuns(d.os)

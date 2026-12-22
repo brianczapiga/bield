@@ -1,6 +1,6 @@
 # Settings
 
-**Settings** is for admins. It has seven tabs, and `/settings?tab=alerts` (or `notifications`, `units`, `retention`, `access`, `tokens`) links to one. Each tab saves on its own, Bield uses a change at once, and every change is a line in the [activity log](pages.md#activity). Viewers don't see the page. If two admins edit at the same time, each save only writes the fields its admin changed.
+**Settings** is for admins. It has eight tabs, and `/settings?tab=alerts` (or `notifications`, `units`, `retention`, `inference`, `access`, `tokens`) links to one. Each tab saves on its own, Bield uses a change at once, and every change is a line in the [activity log](pages.md#activity). Viewers don't see the page. If two admins edit at the same time, each save only writes the fields its admin changed.
 
 Environment variables and flags are a separate thing. They set up how Bield starts, and they're in the [configuration reference](configuration.md).
 
@@ -10,6 +10,7 @@ Environment variables and flags are a separate thing. They set up how Bield star
 | --- | --- | --- |
 | Name | `Bield` | What this Bield is called. It's in the sidebar and in the title of every page, and notification messages say it. Up to 40 characters on one line, with no space at either end. |
 | Public URL | empty | The address that people and agents reach Bield at, if it differs from Bield's own address on the tailnet, such as a name of your own that points at it. Bield answers to that host as well as to its own names, and writes it into the agent's install command and into the links in notifications. It doesn't change who a caller is: that still comes from the tailnet connection, or an [API token](#api-tokens) the request carries. Only a person can change it, not a token. Empty means Bield's own address on the tailnet. It takes a scheme, a host and maybe a port, such as `https://bield.example.ts.net`, and no path. |
+| Sites that can show the map | none | The sites, such as a Home Assistant dashboard, that can show [the network map in a frame](pages.md#the-map-in-another-dashboard). One address per line, up to 20, each with a scheme, a host and maybe a port, such as `http://homeassistant.local:8123`, and no path, wildcard or IPv6 address. Only a person can change it, not a token. |
 | Check for new releases | on | Bield asks GitHub every 6 hours which release is the latest, and shows admins a banner when there's a newer one, with what changed and how to install it. **Check for updates**, under the switch, looks right away. See [Upgrading from Bield](upgrading.md#from-bield). The request says nothing about your tailnet. |
 
 The **First-run setup** card on this tab reopens [the setup](pages.md#first-run-setup).
@@ -93,6 +94,10 @@ Bield deletes history older than these limits within the hour. Shortening one as
 | AI tools' usage | 365 days | 1095 | What [AI tools](coding.md) used, by the hour, and their sessions. |
 
 Device history keeps the last 48 hours as measured and averages of 5 minutes and of an hour for the rest. The per-process breakdown (what used a machine's CPU) and what each container used are kept for 7 days at most, whatever you set. [Benchmarks](benchmark.md) says what 90 days costs.
+
+## Inference
+
+**Find local model runners**, off by default, has agents 1.7.0 and newer look for the model runners on their machines and report them, for the Inference page and Bield's `/v1`. Turning it off drops what they reported, and the agents stop asking. [Local inference](inference.md) has the rest.
 
 ## Access
 

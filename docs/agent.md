@@ -149,7 +149,7 @@ An agent's heartbeat carries its secret, and Bield checks two things: the secret
 
 An agent that gets a 401, 403 or 409 waits 5 minutes before it tries again, because Bield isn't going to change its mind soon. A machine that has only just joined the tailnet may get a 404 for up to ten seconds, until Bield's next look at the tailnet. The agent keeps trying.
 
-Bield refuses an agent on a machine it measures itself, with a 409. If you run Bield on a Linux machine, don't install an agent there. Such a machine can use an agent for two things that Bield can't do itself: [AI usage](coding.md), and finding model runners such as Ollama. While an admin has AI usage on for that machine, or **Find local model runners** on in Settings, Bield lets an agent enroll there. It answers that agent's heartbeats without keeping their metrics.
+Bield refuses an agent on a machine it measures itself, with a 409. If you run Bield on a Linux machine, don't install an agent there. Such a machine can use an agent for two things that Bield can't do itself: [AI usage](coding.md), and finding model runners such as Ollama. While an admin has AI usage on for that machine, or **Find local model runners** on in Settings, Bield lets an agent enroll there. It answers that agent's heartbeats without keeping their metrics. The Agents page still lists the machine as **Built in**, with the agent's version, and an admin can update or revoke it there.
 
 ## When a machine doesn't report
 

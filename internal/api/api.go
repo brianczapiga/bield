@@ -375,7 +375,7 @@ func (h *handler) routes(rt *router) {
 		rt.anyMethod("/", admins, devUIProxy(h.opts.DevUI, h.log))
 	} else {
 		// The app itself holds nothing secret. It asks /api/me what to show.
-		rt.anyMethod("/", anyone, uiHandler(h.opts.UI))
+		rt.anyMethod("/", anyone, uiHandler(h.opts.UI, h.frameOrigins))
 	}
 }
 

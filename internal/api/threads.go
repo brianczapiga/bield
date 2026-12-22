@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
+	"github.com/manasseh-fikadu/bield/internal/agents"
 	"github.com/manasseh-fikadu/bield/internal/store"
 	"github.com/manasseh-fikadu/bield/internal/threads"
 )
@@ -110,16 +111,14 @@ func (h *handler) hubBeat(w http.ResponseWriter, r *http.Request) {
 	if h.codingEnabled(r, store.HubID) {
 		reply.Coding = &codingFlag{Enabled: true}
 	}
-	var hb struct {
-		Threads   json.RawMessage `json:"threads"`
-		Inference json.RawMessage `json:"inference"`
-	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxHeartbeat)).Decode(&hb) == nil && (len(hb.Threads) > 0 || len(hb.Inference) > 0) {
+	var hb agents.Heartbeat
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxHeartbeat)).Decode(&hb) == nil {
 		h.agentsMu.RLock()
 		defer h.agentsMu.RUnlock()
 		if !h.stillEnrolled(w, r) {
 			return
 		}
+		h.opts.Agents.RecordHub(hb, time.Now())
 		if len(hb.Threads) > 0 && h.codingEnabled(r, store.HubID) {
 			reply.Threads = h.takeThreads(store.HubID, hb.Threads)
 		}

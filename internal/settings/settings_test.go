@@ -2,9 +2,11 @@ package settings_test
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -237,6 +239,47 @@ func TestCleanPublicURL(t *testing.T) {
 	}
 }
 
+func TestCleanFrameOrigins(t *testing.T) {
+	t.Parallel()
+	got, err := settings.CleanFrameOrigins([]string{
+		" http://192.168.1.20:8123/ ", "", "HTTP://HomeAssistant.local:8123", "http://homeassistant.local:8123",
+		"https://homeassistant.example.ts.net",
+	})
+	want := []string{"http://192.168.1.20:8123", "http://homeassistant.local:8123", "https://homeassistant.example.ts.net"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("CleanFrameOrigins = %q, %v, want %q", got, err, want)
+	}
+	if got, err := settings.CleanFrameOrigins([]string{}); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("CleanFrameOrigins of none = %#v, %v, want an empty list", got, err)
+	}
+
+	// Each would let in more than one site, or end the policy and start another.
+	for _, bad := range []string{
+		"*", "https://*", "https://*.example.com", "https:", "'self'", "homeassistant.local:8123",
+		"https://a.example https://b.example", "https://a.example;script-src *", "https://a.example,https://b.example",
+		"https://a.example\nX: y", "https://a.example/lovelace", "https://a.example?x", "https://a.example#", "https://a.example#x",
+		"https://alice@a.example", "https://a.example:*", "https://a.example:0", "javascript:alert(1)", "data:text/html,x",
+		"http://[::1]:8123",
+	} {
+		if got, err := settings.CleanFrameOrigins([]string{bad}); err == nil {
+			t.Errorf("CleanFrameOrigins(%q) = %q, want an error", bad, got)
+		}
+		s := settings.Defaults()
+		s.General.FrameOrigins = []string{bad}
+		if s.Check() == nil {
+			t.Errorf("Check allows the frame origin %q", bad)
+		}
+	}
+
+	s := settings.Defaults()
+	for i := range settings.MaxFrameOrigins + 1 {
+		s.General.FrameOrigins = append(s.General.FrameOrigins, fmt.Sprintf("http://ha%d.example", i))
+	}
+	if s.Check() == nil {
+		t.Errorf("Check allows %d frame origins", len(s.General.FrameOrigins))
+	}
+}
+
 func TestThresholds_For(t *testing.T) {
 	t.Parallel()
 	base := settings.Defaults().Thresholds // disk 85/95, memory 92, CPU 90, offline 10
@@ -294,6 +337,8 @@ func TestChanges(t *testing.T) {
 		{"a name", func(s *settings.Settings) { s.General.Name = "Home lab" }, []string{`Renamed Bield to "Home lab"`}},
 		{"a public URL, whose value stays out", func(s *settings.Settings) { s.General.PublicURL = "https://secret.example.com" },
 			[]string{"Changed the public URL"}},
+		{"sites that can show the map, whose addresses stay out", func(s *settings.Settings) { s.General.FrameOrigins = []string{"http://secret.local"} },
+			[]string{"Changed which sites can show the network map"}},
 		{"finishing the setup", func(s *settings.Settings) { s.General.SetupDone = true },
 			[]string{"Finished the first-run setup"}},
 		{"turning off the check for releases", func(s *settings.Settings) { s.General.CheckForUpdates = false },

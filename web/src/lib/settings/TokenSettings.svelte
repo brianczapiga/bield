@@ -135,7 +135,7 @@
 
 <Card
 	title="API tokens"
-	description="Tokens let scripts, CI and AI agents on tagged machines use Bield's API and the bield CLI. They can't open terminals, make tokens or change who has access."
+	description="Tokens let scripts, CI and AI agents on tagged machines use Bield's API and the bield CLI. They can't open terminals, make tokens or change who has access. OpenAI clients use one as their API key for Bield's /v1."
 >
 	{#snippet actions()}
 		{#if tokens && tokens.length > 0}
@@ -158,7 +158,14 @@
 		/>
 	{:else if tokens.length === 0}
 		<EmptyState title="No API tokens yet" icon={KeyRound}>
-			Make a token for a script, CI job or MCP client that needs to use Bield.
+			{#if page.data.me?.auth_method === 'oidc'}
+				Make a token for a script, CI job or MCP client that needs to use Bield. An OpenAI client
+				calling Bield's /v1 needs one too.
+			{:else}
+				People use Bield as themselves, through Tailscale. Make a token for a program that runs on a
+				tagged machine, where Tailscale has no person to name. An OpenAI client calling Bield's /v1
+				needs one too, even on your own machine.
+			{/if}
 			<div class="mt-3">
 				<Button id="{id}-make" variant="primary" icon={plus} onclick={() => (makeOpen = true)}>
 					Make token

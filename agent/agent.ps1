@@ -455,8 +455,8 @@ function ConvertTo-InfPairs([string]$Text) {
   @{ Pairs = $pairs; First = $first }
 }
 
-# GETs Url, as agent.sh's inf_get: St is the status, '000' when nothing answered in 2 s or the body
-# was over 1 MiB, and 'hub' for Bield's own hub.
+# GETs Url, as agent.sh's inf_get: St is the status, '000' when the headers didn't come in 2 s, the
+# body didn't come in 2 s more, or the body was over 1 MiB, and 'hub' for Bield's own hub.
 function Get-InfReply([string]$Url) {
   $r = @{ St = '000'; Server = ''; Type = ''; Body = ''; Pairs = $null; First = $null }
   $req = $null; $resp = $null
@@ -470,12 +470,13 @@ function Get-InfReply([string]$Url) {
     $req.Proxy = $null
     $req.Accept = 'application/json'
     # The 2 s are the runner's: the first request of a Windows PowerShell process also loads
-    # System.Net, which can take that long on a busy machine.
-    $clock = [Diagnostics.Stopwatch]::StartNew()
+    # System.Net, which can take that long on a busy machine, and a busy machine can also leave this
+    # process waiting seconds after the answer came. So what has already come counts however late
+    # the wait returns, and the body's 2 s start once the headers are in.
     $task = $req.GetResponseAsync()
     $done = $true
     try { $done = $task.Wait(2000) } catch { }
-    if (-not $done) { throw 'timed out' }
+    if (-not $done -and -not $task.IsCompleted) { throw 'timed out' }
     if ($task.IsFaulted) {
       $e = $task.Exception
       while ($e -and -not ($e -is [Net.WebException])) { $e = $e.InnerException }
@@ -488,11 +489,12 @@ function Get-InfReply([string]$Url) {
     $stream = $resp.GetResponseStream()
     $buf = New-Object IO.MemoryStream
     $chunk = New-Object byte[] 65536
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     while ($true) {
       $left = 2000 - $clock.ElapsedMilliseconds
       $read = $stream.ReadAsync($chunk, 0, $chunk.Length)
       $done = $true
-      try { $done = $left -gt 0 -and $read.Wait([int][math]::Max(0, $left)) } catch { throw 'broke off' }
+      try { $done = $read.IsCompleted -or ($left -gt 0 -and $read.Wait([int]$left)) -or $read.IsCompleted } catch { throw 'broke off' }
       if (-not $done) { throw 'timed out' }
       if ($read.Result -le 0) { break }
       $buf.Write($chunk, 0, $read.Result)

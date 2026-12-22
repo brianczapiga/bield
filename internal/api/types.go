@@ -234,6 +234,10 @@ type GeneralSettings struct {
 	// is used in the links and commands Bield writes, such as the agent's
 	// install command. It's empty to use the address of the request.
 	PublicURL string `json:"publicUrl"`
+	// FrameOrigins are the sites, such as http://homeassistant.local:8123,
+	// whose pages may show /embed/map in a frame. No other page of Bield can
+	// be framed.
+	FrameOrigins []string `json:"frameOrigins"`
 	// SetupDone is whether an admin finished or skipped the first-run setup,
 	// which the app shows admins until then.
 	SetupDone bool `json:"setupDone"`
@@ -410,7 +414,10 @@ type ChangeSettings struct {
 type ChangeGeneral struct {
 	Name      *string `json:"name,omitempty"`
 	PublicURL *string `json:"publicUrl,omitempty"`
-	SetupDone *bool   `json:"setupDone,omitempty"`
+	// FrameOrigins replaces the whole list when it's there, even if it's
+	// empty. Only a person can change it, not an API token.
+	FrameOrigins []string `json:"frameOrigins,omitempty"`
+	SetupDone    *bool    `json:"setupDone,omitempty"`
 	// CheckForUpdates turns the check for a newer release on or off.
 	CheckForUpdates *bool `json:"checkForUpdates,omitempty"`
 }
@@ -770,7 +777,8 @@ type Device struct {
 	// Info is what the machine is, if Bield measures it.
 	Info *DeviceInfo `json:"info,omitempty"`
 	// Agent is the device's agent, if one enrolled or reported. Bield
-	// measures the device with it once it reports.
+	// measures the device with it once it reports, unless it measures the
+	// device itself.
 	Agent    *Agent         `json:"agent,omitempty"`
 	Settings DeviceSettings `json:"settings"`
 	// SSH is how Bield logs in to the device, if it can: Linux, macOS and
@@ -808,7 +816,7 @@ type Agent struct {
 	// before the first.
 	LastSeen *time.Time `json:"lastSeen,omitempty"`
 	// Stale reports whether the device is online, but the agent stopped
-	// sending heartbeats.
+	// sending heartbeats. It's never set on a machine Bield measures itself.
 	Stale bool `json:"stale,omitempty"`
 	// Outdated reports whether the agent is older than the one Bield serves.
 	// A new install command updates it.
@@ -3381,6 +3389,9 @@ type InferenceList struct {
 	// Find is whether an admin turned on finding them. While it's off,
 	// there are none.
 	Find bool `json:"find"`
+	// BaseURL is the address of Bield's OpenAI-compatible /v1, at the
+	// public URL if an admin set one, for clients to use as their base URL.
+	BaseURL string `json:"baseUrl"`
 	// LeftOut are the machines whose agent left runners or models out of
 	// its report, over its limits of 20 runners and 200 models a runner.
 	LeftOut []InferenceLeftOut `json:"leftOut"`

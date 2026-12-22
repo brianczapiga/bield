@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"io/fs"
@@ -84,32 +85,47 @@ func uiPolicy(fsys fs.FS) *policy {
 		"object-src 'none'",
 		"base-uri 'none'",
 		"form-action 'self'",
-		// The terminal can't be clickjacked: nothing frames the app.
-		"frame-ancestors 'none'",
 	}, "; ")}
 }
 
-// A policy is a Content-Security-Policy that needs the host it's served on.
+// A policy is a Content-Security-Policy that needs the host it's served on,
+// and who may frame the page.
 type policy struct{ base string }
 
 // plainHost matches a host name or address with its port, which can sit in a
 // policy as it is.
 var plainHost = regexp.MustCompile(`^[A-Za-z0-9.\-:\[\]]+$`)
 
-// header returns the policy for a page that was asked for at r.Host. The
-// page talks to Bield, and its terminal opens a WebSocket, which some
-// browsers don't count as 'self'.
-func (p *policy) header(r *http.Request) string {
+// header returns the policy for a page that was asked for at r.Host, and that
+// ancestors may frame. The page talks to Bield, and its terminal opens a
+// WebSocket, which some browsers don't count as 'self'.
+func (p *policy) header(r *http.Request, ancestors string) string {
 	connect := "connect-src 'self'"
 	if plainHost.MatchString(r.Host) {
 		connect += " ws://" + r.Host + " wss://" + r.Host
 	}
-	return p.base + "; " + connect
+	return p.base + "; frame-ancestors " + ancestors + "; " + connect
 }
 
 // apply sets the headers of a page of the web app. The page can't be framed
-// by anything.
+// by anything, so the terminal can't be clickjacked.
 func (p *policy) apply(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Security-Policy", p.header(r))
+	w.Header().Set("Content-Security-Policy", p.header(r, "'none'"))
 	w.Header().Set("X-Frame-Options", "DENY")
+}
+
+// applyEmbed sets the headers of embedPath, which pages on origins may frame.
+func (p *policy) applyEmbed(w http.ResponseWriter, r *http.Request, origins []string) {
+	if len(origins) == 0 {
+		p.apply(w, r)
+		return
+	}
+	w.Header().Set("Content-Security-Policy", p.header(r, strings.Join(origins, " ")))
+	// X-Frame-Options can't name another site.
+	w.Header().Del("X-Frame-Options")
+}
+
+// frameOrigins returns the sites that admins let show the network map.
+func (h *handler) frameOrigins(ctx context.Context) []string {
+	return h.opts.Settings.Get(ctx).General.FrameOrigins
 }

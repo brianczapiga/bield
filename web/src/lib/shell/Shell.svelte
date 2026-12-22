@@ -10,12 +10,10 @@
 	import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import Search from '@lucide/svelte/icons/search';
-	import { afterNavigate, invalidate } from '$app/navigation';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { isAdmin, lookupFailed } from '#lib/access.js';
-	import { getMe } from '#lib/api/client.js';
-	import { clock } from '#lib/format.js';
+	import { isAdmin } from '#lib/access.js';
 	import { connect, live } from '#lib/live.svelte.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -27,9 +25,11 @@
 	import LiveIndicator from './LiveIndicator.svelte';
 	import Shortcuts from './Shortcuts.svelte';
 	import Sidebar from './Sidebar.svelte';
+	import Unreachable from './Unreachable.svelte';
 	import UpdateBanner from './UpdateBanner.svelte';
 	import { header } from './header.svelte.js';
 	import { navItemFor } from './nav.js';
+	import { checkRole } from './session.js';
 	import { restartedOn } from './update.js';
 
 	interface Props {
@@ -78,20 +78,6 @@
 	);
 
 	/**
-	 * Whether the stream has been down long enough to say so. A restart of the
-	 * hub drops it for a moment, and that isn't worth a notice.
-	 */
-	let unreachable = $state(false);
-	$effect(() => {
-		if (live.connection !== 'reconnecting') {
-			unreachable = false;
-			return;
-		}
-		const timer = setTimeout(() => (unreachable = true), 4000);
-		return () => clearTimeout(timer);
-	});
-
-	/**
 	 * After Bield restarts on another version, as after an upgrade, this tab
 	 * still runs the old version's app until it reloads.
 	 */
@@ -115,23 +101,6 @@
 	});
 
 	$effect(() => connect({ onDrop: checkRole }));
-
-	/**
-	 * Asks the hub again who the caller is, and reloads `me` if their role
-	 * changed, so the sidebar and pages follow. The hub ends the stream when
-	 * a role changes. An answer that Bield couldn't find out their role isn't
-	 * a change: the next drop asks again.
-	 */
-	async function checkRole() {
-		try {
-			const me = await getMe();
-			if (me.role !== page.data.me?.role && !lookupFailed(me)) {
-				await invalidate('bield:me');
-			}
-		} catch {
-			// The hub is down or restarting. The stream keeps trying.
-		}
-	}
 </script>
 
 <svelte:head>
@@ -209,16 +178,7 @@
 				</button>
 			</header>
 		</div>
-		{#if unreachable}
-			<p
-				role="status"
-				class="border-b border-amber/25 bg-amber/5 px-4 py-2 text-[13px] text-amber sm:px-6 lg:border-x lg:border-x-line"
-			>
-				Can't reach Bield{live.receivedAt > 0
-					? `, so this is what it sent at ${clock(live.receivedAt)}`
-					: ''}. Trying again.
-			</p>
-		{/if}
+		<Unreachable class="border-b sm:px-6 lg:border-x lg:border-x-line" />
 		{#if live.demo}
 			<DemoBanner />
 		{/if}

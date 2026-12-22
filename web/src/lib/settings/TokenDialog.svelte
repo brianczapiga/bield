@@ -107,7 +107,7 @@
 	title={made ? `Copy the token ${made.token.name}` : 'Make an API token'}
 	description={made
 		? "Bield keeps only a hash of it, so this is the only time it's shown. If you lose it, revoke it and make another."
-		: 'For a script, a CI job or an AI agent on a tagged machine, which Tailscale has no person for.'}
+		: "For a script, a CI job or an AI agent on a tagged machine, which Tailscale has no person for, or an OpenAI client of Bield's /v1."}
 >
 	{#if made}
 		<div class="space-y-4">

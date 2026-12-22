@@ -331,6 +331,12 @@ export interface GeneralSettings {
    */
   publicUrl: string;
   /**
+   * FrameOrigins are the sites, such as http://homeassistant.local:8123,
+   * whose pages may show /embed/map in a frame. No other page of Bield can
+   * be framed.
+   */
+  frameOrigins: string[];
+  /**
    * SetupDone is whether an admin finished or skipped the first-run setup,
    * which the app shows admins until then.
    */
@@ -591,6 +597,11 @@ export interface ChangeSettings {
 export interface ChangeGeneral {
   name?: string;
   publicUrl?: string;
+  /**
+   * FrameOrigins replaces the whole list when it's there, even if it's
+   * empty. Only a person can change it, not an API token.
+   */
+  frameOrigins?: string[];
   setupDone?: boolean;
   /**
    * CheckForUpdates turns the check for a newer release on or off.
@@ -1123,7 +1134,8 @@ export interface Device {
   info?: DeviceInfo;
   /**
    * Agent is the device's agent, if one enrolled or reported. Bield
-   * measures the device with it once it reports.
+   * measures the device with it once it reports, unless it measures the
+   * device itself.
    */
   agent?: Agent;
   settings: DeviceSettings;
@@ -1178,7 +1190,7 @@ export interface Agent {
   lastSeen?: string /* RFC 3339 */;
   /**
    * Stale reports whether the device is online, but the agent stopped
-   * sending heartbeats.
+   * sending heartbeats. It's never set on a machine Bield measures itself.
    */
   stale?: boolean;
   /**
@@ -4768,6 +4780,11 @@ export interface InferenceList {
    * there are none.
    */
   find: boolean;
+  /**
+   * BaseURL is the address of Bield's OpenAI-compatible /v1, at the
+   * public URL if an admin set one, for clients to use as their base URL.
+   */
+  baseUrl: string;
   /**
    * LeftOut are the machines whose agent left runners or models out of
    * its report, over its limits of 20 runners and 200 models a runner.

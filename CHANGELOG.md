@@ -10,8 +10,13 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 
 - Agent 1.7.0 finds the model runners on a machine, such as Ollama, vLLM and llama.cpp's server, with their models, and on Linux the systemd units of runners that are stopped, while finding them is turned on. It reports them to Bield at most every minute, with no process arguments, keys or model files. With finding off, or with an older Bield, it asks no port anything and sends what 1.6.0 did.
 - The Windows agent finds model runners too, the same way, and `agent.ps1 -InferencePrint` shows what it would send. It has no stopped runners or Docker container names, and it has only run on made-up runners in CI.
+- An **Inference** page lists the model runners the agents find and their models, with whether each is loaded, its type and size, and how Bield reaches it. **Find local model runners** in Settings, Inference, turns finding them on for the whole tailnet ([#217](https://github.com/manasseh-fikadu/bield/pull/217)).
+- Bield's `/v1` is an OpenAI-compatible address for every model on the tailnet: `GET /v1/models`, and chat, completions and embeddings, streamed or not, sent on to a machine that has the model. Clients use an API token as their key, and `model@machine` picks the machine. Bield keeps no prompt or reply. [Local inference](https://manasseh-fikadu.github.io/bield/docs/inference/) has the limits ([#216](https://github.com/manasseh-fikadu/bield/pull/216), [#219](https://github.com/manasseh-fikadu/bield/pull/219)).
 - **Check for updates** in Settings, General, looks for a newer release right away, for admins, instead of waiting for the next check. Bield asks GitHub at most once a minute however often it's clicked, and not at all with **Check for new releases** off. `POST /api/update-check` does the same.
 - The machine Bield runs on can have an agent to find its model runners, while finding them is turned on. Before, Bield only let an agent there read AI usage ([#223](https://github.com/manasseh-fikadu/bield/issues/223)).
+- The **Inference** page shows Bield's OpenAI-compatible `/v1` address, with a copy button and where to get an API token for it, and how many requests Bield sent each model in the last hour and how many failed. `GET /api/inference` returns the address as `baseUrl` ([#224](https://github.com/manasseh-fikadu/bield/issues/224)).
+
+- Another dashboard, such as Home Assistant, can show the network map in a frame, at `/embed/map`, in a light or a dark theme. An admin lists the sites that may in Settings, General. It's off by default, and no other page can be framed. [The guide](https://manasseh-fikadu.github.io/bield/docs/pages/#the-map-in-another-dashboard) sets it up ([#221](https://github.com/manasseh-fikadu/bield/issues/221)).
 
 ### Changed
 
@@ -21,6 +26,7 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 
 - Setup's Docker and Tailscale permission hints now name `bield` (`sudo usermod -aG docker bield` and `sudo tailscale set --operator=bield`) instead of `$USER` ([#222](https://github.com/manasseh-fikadu/bield/issues/222)).
 - DNS checks in embedded mode could time out even when the name server was working. Bield now sends UDP queries without a TCP length prefix.
+- The Agents page shows the version of an agent on the machine Bield runs on, with buttons to update and revoke it, and the install dialog there says when the agent is reporting instead of waiting forever ([#238](https://github.com/manasseh-fikadu/bield/issues/238)).
 
 ## 0.11.0 - 2026-12-17
 

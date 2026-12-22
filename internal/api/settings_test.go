@@ -73,7 +73,7 @@ func TestSettings(t *testing.T) {
 	v = patchSettings(t, h, `{"general": {"name": "  Home lab ", "publicUrl": "https://bield.example.com/"},
 		"thresholds": {"diskWarn": 70, "diskCritical": 90, "memoryWarn": 80, "cpuWarn": 75, "cpuWindowMinutes": 15,
 			"offlineMinutes": 30, "keyExpiryDays": 7, "checkFailures": 3}}`)
-	if v.Settings.General != (api.GeneralSettings{Name: "Home lab", PublicURL: "https://bield.example.com", CheckForUpdates: true}) {
+	if want := (api.GeneralSettings{Name: "Home lab", PublicURL: "https://bield.example.com", FrameOrigins: []string{}, CheckForUpdates: true}); !reflect.DeepEqual(v.Settings.General, want) {
 		t.Errorf("general = %+v, want the name trimmed and the URL without its slash", v.Settings.General)
 	}
 	if got := v.Settings.Thresholds; got.CPUWindowMinutes != 15 || got.DiskWarn != 70 || got.CheckFailures != 3 {
@@ -85,7 +85,7 @@ func TestSettings(t *testing.T) {
 		t.Errorf("settings after turning off one rule = %+v, want the other rules and the earlier changes kept", v.Settings)
 	}
 	v = patchSettings(t, h, `{"general": {"name": "Lab"}, "thresholds": {"memoryWarn": 60}}`)
-	if v.Settings.General != (api.GeneralSettings{Name: "Lab", PublicURL: "https://bield.example.com", CheckForUpdates: true}) || v.Settings.Thresholds.MemoryWarn != 60 ||
+	if want := (api.GeneralSettings{Name: "Lab", PublicURL: "https://bield.example.com", FrameOrigins: []string{}, CheckForUpdates: true}); !reflect.DeepEqual(v.Settings.General, want) || v.Settings.Thresholds.MemoryWarn != 60 ||
 		v.Settings.Thresholds.DiskWarn != 70 {
 		t.Errorf("settings after changing two fields = %+v, want the rest kept", v.Settings)
 	}
@@ -95,12 +95,12 @@ func TestSettings(t *testing.T) {
 		t.Error("the setup is done in a new Bield, want it to wait for an admin")
 	}
 	v = patchSettings(t, h, `{"general": {"setupDone": true}}`)
-	if want := (api.GeneralSettings{Name: "Home lab", PublicURL: "https://bield.example.com", SetupDone: true, CheckForUpdates: true}); v.Settings.General != want {
+	if want := (api.GeneralSettings{Name: "Home lab", PublicURL: "https://bield.example.com", FrameOrigins: []string{}, SetupDone: true, CheckForUpdates: true}); !reflect.DeepEqual(v.Settings.General, want) {
 		t.Errorf("general after finishing the setup = %+v, want %+v", v.Settings.General, want)
 	}
 	patchSettings(t, h, `{"general": {"setupDone": false}}`)
 	v = patchSettings(t, h, `{"general": {"checkForUpdates": false}}`)
-	if want := (api.GeneralSettings{Name: "Home lab", PublicURL: "https://bield.example.com"}); v.Settings.General != want {
+	if want := (api.GeneralSettings{Name: "Home lab", PublicURL: "https://bield.example.com", FrameOrigins: []string{}}); !reflect.DeepEqual(v.Settings.General, want) {
 		t.Errorf("general after turning off the check for releases = %+v, want %+v", v.Settings.General, want)
 	}
 	patchSettings(t, h, `{"general": {"checkForUpdates": true}}`)
@@ -212,6 +212,7 @@ func TestSettings_errors(t *testing.T) {
 		{"a unit systemd refuses", "laptop", `{"watchedUnits": ["ssh.service", "a!b.service"]}`, http.StatusBadRequest, "isn't the name of a systemd unit"},
 		{"a year and a day of activity", "laptop", `{"retention": {"activityDays": 366, "historyDays": 7, "checksDays": 7}}`, http.StatusBadRequest, "from 1 to 365"},
 		{"a field Bield doesn't have", "laptop", `{"thresholds": ` + replace(`"checkFailures": 2`, `"checkFailures": 2, "bogus": 1`) + `}`, http.StatusBadRequest, "can't read the request"},
+		{"a frame origin with a wildcard", "laptop", `{"general": {"frameOrigins": ["https://*.example.com"]}}`, http.StatusBadRequest, "network map"},
 		{"a name of the wrong type", "laptop", `{"general": {"name": 7, "publicUrl": ""}}`, http.StatusBadRequest, "can't read the request"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

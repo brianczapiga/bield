@@ -33,6 +33,9 @@ const kvKey = "settings"
 // MaxName is the longest name Bield can have, in characters.
 const MaxName = 40
 
+// MaxFrameOrigins is how many sites can show the network map.
+const MaxFrameOrigins = 20
+
 // Settings are what admins can change.
 type Settings struct {
 	General    General    `json:"general"`
@@ -69,6 +72,10 @@ type General struct {
 	// opened at. It's used in the links and commands Bield writes. It's ""
 	// to use the address of the request.
 	PublicURL string `json:"publicUrl"`
+	// FrameOrigins are the sites, such as http://homeassistant.local:8123,
+	// whose pages may show Bield's network map in a frame. No other page of
+	// Bield can be framed.
+	FrameOrigins []string `json:"frameOrigins"`
 	// SetupDone is whether an admin finished or skipped the first-run setup,
 	// which the app shows admins until then.
 	SetupDone bool `json:"setupDone"`
@@ -434,7 +441,57 @@ func (g General) Check() error {
 	case strings.ContainsFunc(g.Name, unicode.IsControl):
 		return errors.New("the name can only be one line")
 	}
-	return checkPublicURL(g.PublicURL)
+	if err := checkPublicURL(g.PublicURL); err != nil {
+		return err
+	}
+	if len(g.FrameOrigins) > MaxFrameOrigins {
+		return fmt.Errorf("up to %d sites can show the network map", MaxFrameOrigins)
+	}
+	for _, o := range g.FrameOrigins {
+		if err := checkFrameOrigin(o); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CleanFrameOrigins returns the origins an admin typed, without spaces around
+// them, slashes at their ends, empty ones or repeats. It fails if one isn't
+// an origin that a browser can match.
+func CleanFrameOrigins(origins []string) ([]string, error) {
+	out := make([]string, 0, len(origins))
+	for _, o := range origins {
+		o = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(o), "/"))
+		if o == "" || slices.Contains(out, o) {
+			continue
+		}
+		if err := checkFrameOrigin(o); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// checkFrameOrigin allows only what is safe to write in a
+// Content-Security-Policy as it is: no spaces, semicolons or wildcards.
+func checkFrameOrigin(s string) error {
+	const what = "a site that shows the network map"
+	if s == "" {
+		return errors.New(what + " can't be empty")
+	}
+	if err := checkOrigin(s, what, "http://homeassistant.local:8123"); err != nil {
+		return err
+	}
+	u, err := url.Parse(s)
+	switch {
+	case err != nil || u.Scheme+"://"+u.Host != s:
+		return errors.New(what + " can only be a scheme, a host and a port in lower case, such as http://homeassistant.local:8123")
+	case strings.Contains(u.Host, "["):
+		// Chromium never matches one in frame-ancestors.
+		return errors.New(what + " can't be an IPv6 address, since browsers don't accept one here; use its name or IPv4 address")
+	}
+	return nil
 }
 
 // CleanPublicURL returns the address of a public URL that an admin typed:
@@ -449,14 +506,20 @@ func checkPublicURL(s string) error {
 	if s == "" {
 		return nil
 	}
+	return checkOrigin(s, "the public URL", "https://bield.example.ts.net:8443")
+}
+
+// checkOrigin returns an error unless s is http(s)://host with an optional
+// port. what names s in the error, and example is one that's allowed.
+func checkOrigin(s, what, example string) error {
 	u, err := url.Parse(s)
 	switch {
 	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Opaque != "":
-		return errors.New("the public URL must be a web address, such as https://bield.example.ts.net")
+		return errors.New(what + " must be a web address, such as " + example)
 	case u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.HasSuffix(s, "/"):
-		return errors.New("the public URL can only be a scheme, a host and a port, such as https://bield.example.ts.net:8443")
+		return errors.New(what + " can only be a scheme, a host and a port, such as " + example)
 	case !validHost(u.Hostname()) || !validPort(u):
-		return errors.New("the public URL's host must be a name or an IP address, and its port a number from 1 to 65535")
+		return errors.New(what + " must have a name or an IP address as its host, and a port from 1 to 65535 if it has one")
 	}
 	return nil
 }

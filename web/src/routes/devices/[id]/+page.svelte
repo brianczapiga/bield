@@ -425,12 +425,12 @@
 	<div class="grid items-start gap-4 border-t border-line p-4 sm:p-6 lg:grid-cols-2">
 		<Card title="System">
 			{#snippet actions()}
-				{#if device.agent?.version}
+				{#if device.measuredBy === 'hub'}
+					<span class="font-mono text-[11px] text-fg-faint">measured by the hub</span>
+				{:else if device.agent?.version}
 					<span class="flex items-center gap-1 font-mono text-[11px] text-fg-faint">
 						<Bot class="size-3" /> agent v{device.agent.version}
 					</span>
-				{:else if device.measuredBy === 'hub'}
-					<span class="font-mono text-[11px] text-fg-faint">measured by the hub</span>
 				{/if}
 			{/snippet}
 			{#if info}

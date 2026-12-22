@@ -224,6 +224,41 @@ func TestInference_revoked(t *testing.T) {
 	}
 }
 
+// GET /api/inference tells viewers too where Bield's /v1 is: at the public
+// URL if an admin set one, which they can't read in the settings, else where
+// Bield listens, whether finding runners is on or not.
+func TestInference_baseURL(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		appURL    string
+		publicURL string
+		want      string
+	}{
+		{"the host asked", "", "", "http://" + bieldHost + "/v1"},
+		{"where Bield listens", "https://" + bieldHost + "/", "", "https://" + bieldHost + "/v1"},
+		{"the public URL", "https://" + bieldHost, "https://bield.example.com", "https://bield.example.com/v1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			opts := withStore(t, testTailnet(), testStore(t), api.Options{AppURL: tt.appURL, Inference: inference.NewStore()})
+			h := api.New(opts)
+			if tt.publicURL != "" {
+				patchSettings(t, h, `{"general": {"publicUrl": "`+tt.publicURL+`"}}`)
+			}
+			for _, on := range []bool{false, true} {
+				findRunners(t, opts, on)
+				var l api.InferenceList
+				get(t, h, "/api/inference", phoneIP, &l)
+				if l.BaseURL != tt.want {
+					t.Errorf("a viewer's base URL with finding on %v = %q, want %q", on, l.BaseURL, tt.want)
+				}
+			}
+		})
+	}
+}
+
 // GET /api/inference lists every machine's runners, named by kind and port,
 // and says how Bield serves each. Only admins get where they listen and what
 // runs them, as the plan's privacy split says, whoever or whatever asks.

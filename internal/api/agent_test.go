@@ -19,9 +19,11 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/agents"
 	"github.com/manasseh-fikadu/bield/internal/api"
 	"github.com/manasseh-fikadu/bield/internal/hostmetrics"
+	"github.com/manasseh-fikadu/bield/internal/inference"
 	"github.com/manasseh-fikadu/bield/internal/store"
 	"github.com/manasseh-fikadu/bield/internal/tailnet"
 	"github.com/manasseh-fikadu/bield/internal/tailnet/tailnettest"
+	"github.com/manasseh-fikadu/bield/internal/threads"
 	"github.com/manasseh-fikadu/bield/internal/usage"
 )
 
@@ -317,7 +319,7 @@ func TestSnapshot_agents(t *testing.T) {
 			{id: "none", status: api.StatusOnline},
 		} {
 			if measured && (tt.id == "bield" || tt.id == "host") {
-				tt.by, tt.cpu, tt.enrolled = api.MeasuredByHub, 7, false
+				tt.by, tt.cpu, tt.agent = api.MeasuredByHub, 7, true
 			}
 			d := findDevice(t, snap, tt.id)
 			if d.MeasuredBy != tt.by || d.Status != tt.status || (tt.reason != "" && d.StatusReason != tt.reason) {
@@ -352,6 +354,65 @@ func TestSnapshot_agents(t *testing.T) {
 			t.Errorf("fresh battery = %+v, want 50%% and charging", b)
 		}
 	}
+}
+
+// The machine Bield runs on and measures itself shows the agent it has for
+// finding model runners, until it's revoked. The agent never counts as stopped,
+// and Bield keeps its own metrics and usage of the machine.
+func TestHubAgent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		st := testStore(t)
+		synctest.Wait()
+		opts := withStore(t, testTailnet(), st, api.Options{Inference: inference.NewStore(), Threads: threads.NewStore()})
+		opts.Feed = api.NewFeed(api.FeedOptions{
+			Tailnet: opts.Snapshot, Store: st, Agents: opts.Agents,
+			Host: func() hostmetrics.Reading {
+				return hostmetrics.Reading{Sample: &hostmetrics.Sample{At: time.Now(), CPU: new(7.0)}}
+			},
+		})
+		h := api.New(opts)
+		findRunners(t, opts, true)
+		hub := func() api.Device {
+			t.Helper()
+			var snap api.Snapshot
+			opts.Feed.Poke()
+			get(t, h, "/api/snapshot", laptopIP, &snap)
+			d := findDevice(t, snap, "bield")
+			if d.MeasuredBy != api.MeasuredByHub || d.Metrics == nil || *d.Metrics.CPU != 7 || d.Status != api.StatusOnline {
+				t.Fatalf("hub is measured by %q, %+v, %s; want Bield's own metrics and online", d.MeasuredBy, d.Metrics, d.Status)
+			}
+			return d
+		}
+		if a := hub().Agent; a != nil {
+			t.Fatalf("agent before one enrolled = %+v, want none", a)
+		}
+		secret := enrolled(t, st, "bield")
+		if a := hub().Agent; a == nil || a.EnrolledAt == nil || a.LastSeen != nil || a.Outdated {
+			t.Fatalf("agent that enrolled = %+v, want one with no heartbeat yet", a)
+		}
+		old := strings.Replace(beatFinding(""), `"agentVersion":"`+agent.Version, `"agentVersion":"1.6.0`, 1)
+		if rec := sendBeat(t, h, bieldIP, secret, old); rec.Code != http.StatusOK {
+			t.Fatalf("heartbeat = %d %s", rec.Code, rec.Body)
+		}
+		if a := hub().Agent; a == nil || a.Version != "1.6.0" || a.LastSeen == nil || !a.Outdated {
+			t.Fatalf("agent that reported = %+v, want an outdated 1.6.0 with a heartbeat", a)
+		}
+		opts.Usage.Record(t.Context(), store.HubID, usage.Sample{At: time.Now()})
+		findRunners(t, opts, false)
+		time.Sleep(time.Hour)
+		if a := hub().Agent; a == nil || a.Stale {
+			t.Errorf("agent Bield has refused for an hour = %+v, want one that isn't stale", a)
+		}
+		if rec := send(t, h, http.MethodDelete, "/api/devices/bield/agent", laptopIP, ""); rec.Code != http.StatusNoContent {
+			t.Fatalf("revoke = %d %s", rec.Code, rec.Body)
+		}
+		if a := hub().Agent; a != nil {
+			t.Errorf("agent after it was revoked = %+v, want none", a)
+		}
+		if _, _, ok := opts.Usage.Latest(store.HubID); !ok {
+			t.Error("revoking the agent dropped Bield's own usage of the machine")
+		}
+	})
 }
 
 func TestAgentSetup(t *testing.T) {

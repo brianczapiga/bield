@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { Device, InferenceList, InferenceRunner } from '#lib/api/types.js';
+import type { InferenceList, InferenceRunner } from '#lib/api/types.js';
 import {
 	choices,
 	clientNames,
@@ -8,7 +8,7 @@ import {
 	modelState,
 	parseFilter,
 	pickModels,
-	windowsMachines,
+	requestsText,
 	type InferenceFilter
 } from './inference.js';
 
@@ -62,6 +62,7 @@ const far = runner({
 });
 const list: InferenceList = {
 	find: true,
+	baseUrl: 'https://bield.example.ts.net/v1',
 	leftOut: [{ device: 'lab', count: 3 }],
 	runners: [ollama, gone, far, stopped, keyed]
 };
@@ -139,7 +140,7 @@ describe('counts', () => {
 			runners: [...list.runners, { ...gone, models: [model('m', 'loaded')] }]
 		};
 		expect(counts(withGoneModels)).toEqual({ runners: 4, models: 3, loaded: 1 });
-		expect(counts({ find: true, leftOut: [], runners: [] })).toEqual({
+		expect(counts({ find: true, baseUrl: '', leftOut: [], runners: [] })).toEqual({
 			runners: 0,
 			models: 0,
 			loaded: 0
@@ -162,17 +163,16 @@ describe('clientNames', () => {
 	});
 });
 
-describe('windowsMachines', () => {
-	test('names the Windows machines with an agent', () => {
-		const device = (name: string, os: string, agent: boolean) =>
-			({ name, os, agent: agent ? {} : undefined }) as unknown as Device;
-		expect(
-			windowsMachines([
-				device('Gaming PC', 'windows', true),
-				device('Old PC', 'windows', false),
-				device('Desktop', 'linux', true)
-			])
-		).toEqual(['Gaming PC']);
+describe('requestsText', () => {
+	test('counts the requests of the last hour, and the failed ones if any', () => {
+		expect(requestsText({ requests1h: 0, errors1h: 0 })).toBe('');
+		expect(requestsText({ requests1h: 1, errors1h: 0 })).toBe('1 request in the last hour');
+		expect(requestsText({ requests1h: 247, errors1h: 5 })).toBe(
+			'247 requests in the last hour, 5 failed'
+		);
+		expect(requestsText({ requests1h: 12500, errors1h: 1200 })).toBe(
+			'12,500 requests in the last hour, 1,200 failed'
+		);
 	});
 });
 

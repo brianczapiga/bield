@@ -157,6 +157,15 @@ type Registry struct {
 
 	mu     sync.Mutex
 	agents map[string]*agent
+	hub    Hub
+}
+
+// Hub is what Bield keeps of the agent on a machine it measures itself, whose
+// metrics it doesn't take. It's zero until a heartbeat arrives, and isn't
+// stored.
+type Hub struct {
+	ReceivedAt time.Time
+	Version    string
 }
 
 type agent struct {
@@ -224,6 +233,22 @@ func (r *Registry) Reports() map[string]Report {
 	return out
 }
 
+// Hub returns what's known of the agent on the machine Bield runs on.
+func (r *Registry) Hub() Hub {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.hub
+}
+
+// RecordHub takes a heartbeat from the agent on the machine Bield runs on,
+// which arrived at now.
+func (r *Registry) RecordHub(hb Heartbeat, now time.Time) {
+	r.mu.Lock()
+	r.hub = Hub{ReceivedAt: now, Version: clean(hb.AgentVersion, maxShort)}
+	r.mu.Unlock()
+	r.changed()
+}
+
 // Record takes a heartbeat that a device's agent sent at now, and returns
 // the device's report. It fails only with ErrVersion. If it can't store the
 // report, it logs why and keeps it anyway.
@@ -274,6 +299,9 @@ func (r *Registry) Forget(ctx context.Context, deviceID string) error {
 	r.mu.Lock()
 	_, known := r.agents[deviceID]
 	delete(r.agents, deviceID)
+	if deviceID == store.HubID {
+		r.hub = Hub{}
+	}
 	r.mu.Unlock()
 	err := r.st.ForgetAgent(ctx, deviceID)
 	if known && errors.Is(err, store.ErrNoAgent) {

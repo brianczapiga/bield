@@ -13,6 +13,7 @@ import {
 	matchServices,
 	numberOf,
 	parseUnit,
+	frameOriginsProblem,
 	publicUrlProblem,
 	readUnitName,
 	retentionProblem,
@@ -236,6 +237,37 @@ describe('publicUrlProblem', () => {
 		['empty brackets', 'http://[]']
 	])('rejects %s', (_, url) => {
 		expect(publicUrlProblem(url)).toContain('name or an IP address');
+	});
+});
+
+describe('frameOriginsProblem', () => {
+	test('accepts none, blank lines, and several sites', () => {
+		expect(frameOriginsProblem([])).toBe('');
+		expect(frameOriginsProblem(['', ' '])).toBe('');
+		expect(
+			frameOriginsProblem([
+				'http://192.168.1.20:8123/',
+				'http://homeassistant.local:8123',
+				' https://homeassistant.example.ts.net '
+			])
+		).toBe('');
+	});
+
+	test.each([
+		['a wildcard', 'https://*.example.com', 'name or an IP address'],
+		['a path', 'http://homeassistant.local:8123/lovelace', 'scheme, a host and a port'],
+		['no scheme', 'homeassistant.local:8123', 'web address'],
+		['two on one line', 'http://a.example http://b.example', 'spaces'],
+		['a second directive', 'http://a.example;script-src', 'name or an IP address'],
+		['an IPv6 address', 'http://[::1]:8123', 'IPv6']
+	])('rejects %s after a good one', (_, site, words) => {
+		expect(frameOriginsProblem(['http://homeassistant.local:8123', site])).toContain(words);
+	});
+
+	test('counts sites once each', () => {
+		const sites = Array.from({ length: 20 }, (_, i) => `http://ha${i}.example`);
+		expect(frameOriginsProblem([...sites, sites[0]])).toBe('');
+		expect(frameOriginsProblem([...sites, 'http://one-more.example'])).toContain('Up to 20');
 	});
 });
 

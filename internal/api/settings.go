@@ -29,6 +29,10 @@ func (h *handler) changeSettings(w http.ResponseWriter, r *http.Request) {
 		h.writeJSON(w, r, http.StatusForbidden, ErrorBody{Error: PeopleOnly + " (the Public URL decides which pages Bield trusts)"})
 		return
 	}
+	if callerOf(r).token != nil && body.General != nil && body.General.FrameOrigins != nil {
+		h.writeJSON(w, r, http.StatusForbidden, ErrorBody{Error: PeopleOnly + " (these sites can show Bield's network map)"})
+		return
+	}
 	before, after, err := h.opts.Settings.Update(r.Context(), body.apply)
 	var invalid *settings.InvalidError
 	switch {
@@ -69,6 +73,13 @@ func (b ChangeSettings) apply(s *settings.Settings) error {
 				return &settings.InvalidError{Err: err}
 			}
 			s.General.PublicURL = url
+		}
+		if g.FrameOrigins != nil {
+			origins, err := settings.CleanFrameOrigins(g.FrameOrigins)
+			if err != nil {
+				return &settings.InvalidError{Err: err}
+			}
+			s.General.FrameOrigins = origins
 		}
 		set(&s.General.SetupDone, g.SetupDone)
 		set(&s.General.CheckForUpdates, g.CheckForUpdates)
@@ -171,8 +182,10 @@ func (h *handler) writeSettings(w http.ResponseWriter, r *http.Request, s settin
 }
 
 func newSettings(s settings.Settings) Settings {
+	general := GeneralSettings(s.General)
+	general.FrameOrigins = append([]string{}, s.General.FrameOrigins...)
 	return Settings{
-		General:      GeneralSettings(s.General),
+		General:      general,
 		Thresholds:   Thresholds(s.Thresholds),
 		Rules:        AlertRules(s.Rules),
 		WatchedUnits: append([]string{}, s.WatchedUnits...),
