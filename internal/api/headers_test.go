@@ -178,3 +178,42 @@ func TestHeaders_ui(t *testing.T) {
 		}
 	})
 }
+
+func TestHeaders_embed(t *testing.T) {
+	t.Parallel()
+	h := api.New(withTailnet(t, testTailnet(), api.Options{UI: fstest.MapFS{"200.html": {Data: []byte(pageWithScripts)}}}))
+	framing := func(target string) (ancestors, xfo string) {
+		rec := serve(h, newRequest(t, http.MethodGet, target, laptopIP))
+		if n := len(rec.Header().Values("Content-Security-Policy")); n != 1 {
+			t.Errorf("GET %s has %d policies, want 1", target, n)
+		}
+		return directive(rec.Header().Get("Content-Security-Policy"), "frame-ancestors"), rec.Header().Get("X-Frame-Options")
+	}
+	refused := func(when, target string) {
+		t.Helper()
+		if ancestors, xfo := framing(target); ancestors != "frame-ancestors 'none'" || xfo != "DENY" {
+			t.Errorf("%s, GET %s: %q and X-Frame-Options %q, want nothing to frame it", when, target, ancestors, xfo)
+		}
+	}
+
+	refused("by default", "/embed/map")
+
+	patchSettings(t, h, `{"general": {"frameOrigins": ["http://192.168.1.20:8123/", "https://ha.example.ts.net"]}}`)
+	for _, target := range []string{"/embed/map", "/embed/map?theme=light"} {
+		want := "frame-ancestors http://192.168.1.20:8123 https://ha.example.ts.net"
+		if ancestors, xfo := framing(target); ancestors != want || xfo != "" {
+			t.Errorf("GET %s: %q and X-Frame-Options %q, want %q and none", target, ancestors, xfo, want)
+		}
+	}
+	// The rest of the app stays closed, and so does every address that only
+	// decodes or cleans to the map's, since the app may show another page there.
+	for _, target := range []string{
+		"/", "/terminal", "/files", "/settings", "/devices", "/embed", "/embed/", "/embed/map/", "/embed/map/terminal", "/embed/mapx",
+		"/Embed/map", "/embed/%6Dap", "/embed%2Fmap", "/terminal/..%2Fembed/map", "/embed/map%2F..%2F..%2Fterminal",
+	} {
+		refused("with sites allowed", target)
+	}
+
+	patchSettings(t, h, `{"general": {"frameOrigins": []}}`)
+	refused("after clearing the sites", "/embed/map")
+}

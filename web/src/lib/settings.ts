@@ -272,14 +272,47 @@ function validHost(host: string): boolean {
 	return host.length <= 253 && dnsName.test(host);
 }
 
-/**
- * What is wrong with a public URL, in a sentence, or '' if nothing is. It
- * can be empty, or http(s)://host with an optional port: no path, query,
- * fragment or login. The host is a DNS name or an IP address, and the port,
- * if there is one, is from 1 to 65535. A slash at its end is fine, since the
- * hub trims it.
- */
+/** What is wrong with a public URL, in a sentence, or '' if nothing is. It can be empty. */
 export function publicUrlProblem(url: string): string {
+	return originProblem(url, 'The public URL', 'https://bield.example.ts.net');
+}
+
+/** How many sites can show the network map. */
+export const maxFrameOrigins = 20;
+
+/**
+ * What is wrong with the sites that can show the network map, in a sentence,
+ * or '' if nothing is. The hub drops empty ones and repeats.
+ */
+export function frameOriginsProblem(origins: readonly string[]): string {
+	const sites = new Set(origins.map((o) => o.trim()).filter(Boolean));
+	if (sites.size > maxFrameOrigins) {
+		return `Up to ${maxFrameOrigins} sites can show the map.`;
+	}
+	for (const site of sites) {
+		const problem = originProblem(
+			site,
+			'Each site that shows the map',
+			'http://homeassistant.local:8123'
+		);
+		if (problem) {
+			return problem;
+		}
+		if (site.includes('[')) {
+			return "A site that shows the map can't be an IPv6 address, since browsers don't accept one here. Use its name or IPv4 address.";
+		}
+	}
+	return '';
+}
+
+/**
+ * What is wrong with an address that is http(s)://host with an optional port,
+ * in a sentence about `what`, or '' if nothing is. It can't have a path,
+ * query, fragment or login. The host is a DNS name or an IP address, and the
+ * port, if there is one, is from 1 to 65535. A slash at its end is fine,
+ * since the hub trims it.
+ */
+function originProblem(url: string, what: string, example: string): string {
 	let s = url.trim();
 	if (s.endsWith('/')) {
 		s = s.slice(0, -1);
@@ -287,16 +320,16 @@ export function publicUrlProblem(url: string): string {
 	if (s === '') {
 		return '';
 	}
-	const webAddress = 'The public URL must be a web address, such as https://bield.example.ts.net.';
+	const webAddress = `${what} must be a web address, such as ${example}.`;
 	const authority = /^https?:\/\/([\s\S]+)$/i.exec(s)?.[1];
 	if (authority === undefined) {
 		return webAddress;
 	}
 	if (/[\s\u0000-\u001f\u007f]/.test(s)) {
-		return "The public URL can't have spaces in it.";
+		return `${what} can't have spaces in it.`;
 	}
 	if (/[/\\?#@]/.test(authority)) {
-		return 'The public URL can only be a scheme, a host and a port, such as https://bield.example.ts.net:8443.';
+		return `${what} can only be a scheme, a host and a port, such as ${example}.`;
 	}
 	// A host in brackets, such as [fd7a::1], ends at the bracket. Any other host
 	// ends at the last colon, which starts the port.
@@ -319,7 +352,7 @@ export function publicUrlProblem(url: string): string {
 		!validHost(host) ||
 		(port !== undefined && !(/^[0-9]+$/.test(port) && Number(port) >= 1 && Number(port) <= 65535))
 	) {
-		return "The public URL's host must be a name or an IP address, and its port a number from 1 to 65535.";
+		return `${what} must have a name or an IP address as its host, and a port from 1 to 65535 if it has one.`;
 	}
 	return '';
 }

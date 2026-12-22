@@ -14,6 +14,23 @@ How the tailnet is doing, at a glance. The headline says how many machines are o
 
 The first time an admin opens Bield, the Overview sends them to the [first-run setup](#first-run-setup).
 
+### The map in another dashboard
+
+`/embed/map` is the network map on its own, for a frame in another dashboard. To show it in Home Assistant:
+
+1. In Bield, open **Settings**, **General**, and add Home Assistant's address to **Sites that can show the map**, with its port. If you open Home Assistant at more than one address, add each, such as `http://192.168.1.20:8123`, `http://homeassistant.local:8123` and `https://homeassistant.example.ts.net`.
+2. In Home Assistant, add a **Webpage** card with Bield's address and `/embed/map`, such as `https://bield.example.ts.net/embed/map`. The settings show the address to copy.
+
+In a narrow card the machines are a list, and in a wide one they're the map from the Overview. Clicking a machine opens it in Bield, in a new tab. The map is light or dark as the browser prefers. To pick one yourself, such as when Home Assistant has a theme of its own, add `?theme=light` or `?theme=dark` to the address.
+
+If the card stays empty or says you can't view Bield:
+
+- **The device showing the dashboard has to be on the tailnet**, signed in as someone who can view Bield. A phone at home still needs Tailscale connected, even if it reaches Home Assistant without it. A device with a Tailscale tag, such as a wall tablet, belongs to no one, so Bield doesn't show it anything.
+- **If Home Assistant is on HTTPS, Bield has to be too**, or the browser blocks the frame. [HTTPS](tailscale.md#https) says how to turn it on.
+- **The address has to match exactly**, with the scheme and the port that the browser shows for Home Assistant.
+
+No other page of Bield can be shown in a frame, whatever the setting says.
+
 ## Devices
 
 A table of every machine on the tailnet with its status, how traffic reaches it (the route), its tailnet IP, and, for machines that report, its CPU, memory and disk, and how long it has been up or offline. If any machine has Tailscale tags, all of them show under its name, or in a column of their own on a wide screen. In the corner, **Tag** shows only the machines with one tag, **Route** only those reached one way (directly, through a DERP relay or through a peer relay), and the status buttons count what those two leave. **Agents** in the corner opens [the agent page](agent.md).
@@ -69,7 +86,11 @@ The **health score** is the share of live checks that pass, rounded down. It's h
 
 ## Threads
 
-The live sessions of Claude Code, Codex, OpenCode and Pi on the machines whose AI tools Bield watches, with agent 1.6.0 or newer on Linux or macOS: one card per machine, threads waiting on you first, then working, then idle. The counts at the top are of every thread that's up to date, and the search and filters are in the page's address, so a link keeps them. A working thread with no activity for 10 minutes or more says how long it has been quiet, since no tool writes down a permission prompt. A machine whose agent stopped reporting is greyed, with when it was last seen. The page updates with the live stream. See [Threads](threads.md).
+Bield shows live sessions on the machines whose AI tools it watches. On Linux and macOS, agent 1.6.0 or newer reports Claude Code, Codex, OpenCode and Pi. On Windows, agent 1.7.0 or newer reports Claude Code and Codex. Each machine has a card with threads waiting on you first, then working, then idle. The counts at the top are of every thread that's up to date, and the search and filters are in the page's address, so a link keeps them. A working thread with no activity for 10 minutes or more says how long it has been quiet, since no tool writes down a permission prompt. A machine whose agent stopped reporting is greyed, with when it was last seen. The page updates with the live stream. See [Threads](threads.md).
+
+## Inference
+
+The model runners on the machines, such as Ollama, LM Studio and vLLM, and their models, while an admin has turned on **Find local model runners**: one card per machine, with each model's state, type and size, and how Bield reaches the runner. The search and filters are in the page's address. See [Local inference](inference.md).
 
 ## Docker
 

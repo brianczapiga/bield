@@ -26,11 +26,23 @@
 		lit: boolean;
 		/** How long its lamp waits to light as the map draws in, in milliseconds, if it does. */
 		lightAfter?: number;
+		/** The map is in another site's frame, so the machine opens in a new tab. */
+		embedded?: boolean;
 		/** Called when pointing at it starts and stops. */
 		onlit: (lit: boolean) => void;
 	}
 
-	let { device: d, thresholds, quiet, breathe, now, lit, lightAfter, onlit }: Props = $props();
+	let {
+		device: d,
+		thresholds,
+		quiet,
+		breathe,
+		now,
+		lit,
+		lightAfter,
+		embedded = false,
+		onlit
+	}: Props = $props();
 
 	const Icon = $derived(deviceIcon(d));
 	const m = $derived(d.metrics);
@@ -40,6 +52,8 @@
 
 <a
 	href={resolve('/devices/[id]', { id: d.id })}
+	target={embedded ? '_blank' : undefined}
+	rel={embedded ? 'noopener' : undefined}
 	class={[
 		'flex h-full flex-col rounded-lg border px-3.5 py-2.75 transition-colors duration-[220ms] focus-visible:rounded-lg',
 		lit
@@ -79,7 +93,7 @@
 				Offline{d.lastSeen ? ` ${since(d.lastSeen, now)}` : ''}
 			</span>
 		{:else if d.status === 'attention'}
-			<span class="truncate text-[12px] leading-4 text-amber" title={d.statusReason}>
+			<span class="truncate text-[12px] leading-4 text-amber-fg" title={d.statusReason}>
 				{d.statusReason}
 			</span>
 		{:else}

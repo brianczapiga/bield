@@ -20,12 +20,16 @@ export interface Health {
  * ErrorBody is the body of every API error response.
  */
 export interface ErrorBody {
+  code?: string;
+  auth_mode?: string;
   error: string;
 }
 /**
  * Me is the response to GET /api/me: who Bield thinks is asking.
  */
 export interface Me {
+  auth_mode?: string;
+  auth_method?: string;
   /**
    * SignedIn is false for an anonymous caller.
    */
@@ -56,8 +60,7 @@ export interface Me {
   /**
    * Token is the name of the API token the request came with, if it came
    * with one. Login is then the admin who made the token, Name is empty,
-   * and Role is what the token may do now: its own role, or its maker's if
-   * that's lower.
+   * and Role is the token's effective role.
    */
   token?: string;
   /**
@@ -192,9 +195,15 @@ export interface APIToken {
    */
   role: Role;
   /**
-   * ActsAs is what the token may do now: Role, or its maker's role if
-   * that's lower. It's empty if the token can't do anything, because it
-   * expired, was revoked, or its maker has no role.
+   * FixedRole means the token keeps its role until revoked or expired.
+   */
+  fixedRole?: boolean;
+  /**
+   * MakerName is the display name of the issuing OIDC administrator.
+   */
+  makerName?: string;
+  /**
+   * ActsAs is the effective role, empty if the token cannot be used.
    */
   actsAs?: Role;
   /**
@@ -321,6 +330,12 @@ export interface GeneralSettings {
    * install command. It's empty to use the address of the request.
    */
   publicUrl: string;
+  /**
+   * FrameOrigins are the sites, such as http://homeassistant.local:8123,
+   * whose pages may show /embed/map in a frame. No other page of Bield can
+   * be framed.
+   */
+  frameOrigins: string[];
   /**
    * SetupDone is whether an admin finished or skipped the first-run setup,
    * which the app shows admins until then.
@@ -582,6 +597,11 @@ export interface ChangeSettings {
 export interface ChangeGeneral {
   name?: string;
   publicUrl?: string;
+  /**
+   * FrameOrigins replaces the whole list when it's there, even if it's
+   * empty. Only a person can change it, not an API token.
+   */
+  frameOrigins?: string[];
   setupDone?: boolean;
   /**
    * CheckForUpdates turns the check for a newer release on or off.
@@ -1114,7 +1134,8 @@ export interface Device {
   info?: DeviceInfo;
   /**
    * Agent is the device's agent, if one enrolled or reported. Bield
-   * measures the device with it once it reports.
+   * measures the device with it once it reports, unless it measures the
+   * device itself.
    */
   agent?: Agent;
   settings: DeviceSettings;
@@ -1169,7 +1190,7 @@ export interface Agent {
   lastSeen?: string /* RFC 3339 */;
   /**
    * Stale reports whether the device is online, but the agent stopped
-   * sending heartbeats.
+   * sending heartbeats. It's never set on a machine Bield measures itself.
    */
   stale?: boolean;
   /**
@@ -2379,6 +2400,10 @@ export interface Event {
    * Actor is the login of who did it, if someone did. Only admins get it.
    */
   actor?: string;
+  /**
+   * ActorName is the display name when the action was taken.
+   */
+  actor_name?: string;
   /**
    * Via is how the actor's request reached Bield when it wasn't the web app:
    * ViaCLI for the command line and ViaMCP for bield mcp. It's what the
@@ -4669,7 +4694,7 @@ export const NoThreadsWatchOff = "watch-off";
  */
 export const NoThreadsAgentTooOld = "agent-too-old";
 /**
- * NoThreadsWindows is a Windows machine, which has no threads.
+ * NoThreadsWindows is a Windows machine with an agent older than 1.7.0.
  */
 export const NoThreadsWindows = "windows";
 /**
@@ -4755,6 +4780,11 @@ export interface InferenceList {
    * there are none.
    */
   find: boolean;
+  /**
+   * BaseURL is the address of Bield's OpenAI-compatible /v1, at the
+   * public URL if an admin set one, for clients to use as their base URL.
+   */
+  baseUrl: string;
   /**
    * LeftOut are the machines whose agent left runners or models out of
    * its report, over its limits of 20 runners and 200 models a runner.

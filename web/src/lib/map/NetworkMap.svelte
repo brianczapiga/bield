@@ -29,14 +29,19 @@
 	} from '#lib/tailnet.js';
 	import StatusDot from '#lib/ui/StatusDot.svelte';
 	import MachineCard from './MachineCard.svelte';
+	import MachineRow from './MachineRow.svelte';
 	import MiniMeter from './MiniMeter.svelte';
 	import { layoutMap } from './layout.js';
 
 	interface Props {
 		snapshot: Snapshot;
+		/** The map is in another site's frame, so its links open in a new tab. */
+		embedded?: boolean;
 	}
 
-	let { snapshot }: Props = $props();
+	let { snapshot, embedded = false }: Props = $props();
+
+	const link = $derived(embedded ? { target: '_blank', rel: 'noopener' } : {});
 
 	let width = $state(0);
 	/** The machine being pointed at, whose line is lit. */
@@ -144,7 +149,7 @@
 			<span
 				class={[
 					'shrink-0 text-[12px] leading-4',
-					status === 'attention' ? 'text-amber' : 'text-fg-faint'
+					status === 'attention' ? 'text-amber-fg' : 'text-fg-faint'
 				]}
 			>
 				{note}
@@ -177,6 +182,7 @@
 	{@const m = d.metrics}
 	<a
 		href={resolve('/devices/[id]', { id: d.id })}
+		{...link}
 		class={[
 			'flex h-full gap-x-5 gap-y-3 rounded-[10px] border border-line-strong bg-hover px-4 py-3.5 shadow-[0_0_0_3px_rgb(221_231_243/0.03)] transition-colors duration-[220ms] hover:border-line-heavy focus-visible:rounded-[10px]',
 			stacked ? 'flex-col' : 'items-center'
@@ -235,6 +241,7 @@
 		{now}
 		lit={lit === d.id}
 		lightAfter={after}
+		{embedded}
 		onlit={(on) => (lit = on ? d.id : lit === d.id ? null : lit)}
 	/>
 {/snippet}
@@ -247,6 +254,7 @@
 {#snippet allMachines()}
 	<a
 		href={resolve('/devices')}
+		{...link}
 		class="text-[12px] leading-5 text-fg-faint transition-colors hover:text-fg-muted pointer-coarse:-my-2.5 pointer-coarse:py-2.5"
 	>
 		All machines →
@@ -434,12 +442,31 @@
 				{@render hubCard(hub, true)}
 			{/if}
 			<ul class="relative flex flex-col gap-2 pl-3.5">
-				<span class="absolute top-0 bottom-11 left-0 w-px bg-track" aria-hidden="true"></span>
+				<span
+					class={['absolute top-0 left-0 w-px bg-track', embedded ? 'bottom-9' : 'bottom-11']}
+					aria-hidden="true"
+				></span>
 				{#each machines as d (d.id)}
 					<li class="relative">
-						<span class="absolute top-2 -left-3.5 h-px w-2.5 bg-track" aria-hidden="true"></span>
-						<p class="mb-1 font-mono text-[11px] leading-3.5 text-fg-faint">{routeLabel(d)}</p>
-						<div class="h-23">{@render machineCard(d)}</div>
+						<span
+							class={[
+								'absolute -left-3.5 h-px bg-track',
+								embedded ? 'top-4.25 w-3.5' : 'top-2 w-2.5'
+							]}
+							aria-hidden="true"
+						></span>
+						{#if embedded}
+							<MachineRow
+								device={d}
+								thresholds={snapshot.hub.thresholds}
+								quiet={quietlyOffline(d, alerted)}
+								breathe={unseen.has(d.id)}
+								{now}
+							/>
+						{:else}
+							<p class="mb-1 font-mono text-[11px] leading-3.5 text-fg-faint">{routeLabel(d)}</p>
+							<div class="h-23">{@render machineCard(d)}</div>
+						{/if}
 					</li>
 				{/each}
 			</ul>

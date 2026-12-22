@@ -81,6 +81,11 @@ export function tmuxPane(t: Pick<Thread, 'tmux'>): { session: string; pane: stri
 	return m ? { session: m[1], pane: m[2] } : null;
 }
 
+/** Stop sends a Unix signal over SSH. Windows reports the PID too. */
+export function canStopThread(t: Thread, machine: ThreadDevice): boolean {
+	return !!t.pid && machine.os !== 'windows';
+}
+
 function stateRank(state: string): number {
 	const i = threadStates.indexOf(state as ThreadState);
 	return i < 0 ? threadStates.length : i;

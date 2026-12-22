@@ -55,9 +55,8 @@ func (h *handler) takeInference(r *http.Request, historyID string, raw json.RawM
 
 // agentInference answers POST /api/agent/inference, the full report of a
 // device's model runners (see inference.Report), which an agent sends when a
-// heartbeat's answer asks for it. It's for the machine Bield runs on too,
-// which its heartbeats are refused for, so the answer says whether finding
-// runners is on, as a heartbeat's does.
+// heartbeat's answer asks for it. The answer says whether finding runners
+// is on, as a heartbeat's does.
 func (h *handler) agentInference(w http.ResponseWriter, r *http.Request) {
 	_, historyID, ok := h.deviceByID(callerOf(r).node)
 	if !ok {
@@ -106,7 +105,7 @@ func (h *handler) listInference(w http.ResponseWriter, r *http.Request) {
 // inferenceList returns the runners of every machine, or of the device with
 // the ID device if it isn't "".
 func (h *handler) inferenceList(r *http.Request, device string) InferenceList {
-	out := InferenceList{Find: h.findRunners(r), LeftOut: []InferenceLeftOut{}, Runners: []InferenceRunner{}}
+	out := InferenceList{Find: h.findRunners(r), BaseURL: h.appURL(r) + "/v1", LeftOut: []InferenceLeftOut{}, Runners: []InferenceRunner{}}
 	p := h.opts.Feed.fresh(r.Context())
 	if !out.Find || p == nil {
 		return out

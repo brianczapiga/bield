@@ -1,19 +1,22 @@
 <!--
-	The name Bield goes by, the address people and agents reach it at, and
-	whether it looks for new releases.
+	The name Bield goes by, the address people and agents reach it at, the
+	sites that can show its map, and whether it looks for new releases.
 -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { changeSettings, checkForUpdates } from '#lib/api/client.js';
 	import type { SettingsView, UpdateCheck } from '#lib/api/types.js';
 	import { ago } from '#lib/format.js';
 	import { live } from '#lib/live.svelte.js';
 	import { Draft } from '#lib/settings/draft.svelte.js';
 	import FormCard from '#lib/settings/FormCard.svelte';
-	import { changedFields, publicUrlProblem } from '#lib/settings.js';
+	import { changedFields, frameOriginsProblem, publicUrlProblem } from '#lib/settings.js';
 	import Button from '#lib/ui/Button.svelte';
+	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Field from '#lib/ui/Field.svelte';
 	import Input from '#lib/ui/Input.svelte';
 	import Switch from '#lib/ui/Switch.svelte';
+	import Textarea from '#lib/ui/Textarea.svelte';
 
 	interface Props {
 		view: SettingsView;
@@ -28,8 +31,12 @@
 	let saving = $state(false);
 
 	const problem = $derived(
-		draft.value.name.trim() === '' ? 'Give Bield a name.' : publicUrlProblem(draft.value.publicUrl)
+		draft.value.name.trim() === ''
+			? 'Give Bield a name.'
+			: publicUrlProblem(draft.value.publicUrl) || frameOriginsProblem(draft.value.frameOrigins)
 	);
+
+	const mapUrl = $derived((draft.base.publicUrl || location.origin) + resolve('/embed/map'));
 
 	let checking = $state(false);
 	// The button follows the saved switch, so it waits until that's saved.
@@ -89,6 +96,29 @@
 				spellcheck={false}
 			/>
 		</Field>
+		<Field
+			label="Sites that can show the map"
+			hint="Lets a dashboard such as Home Assistant show the network map in a frame, and no other page of Bield. One address per line, with its port. People still need to be on your tailnet and have access to Bield to see it."
+		>
+			<Textarea
+				bind:value={
+					() => draft.value.frameOrigins.join('\n'),
+					(v) => (draft.value.frameOrigins = v ? String(v).split('\n') : [])
+				}
+				placeholder="http://homeassistant.local:8123"
+				inputmode="url"
+				autocomplete="off"
+				autocapitalize="off"
+				spellcheck={false}
+			/>
+		</Field>
+		{#if draft.base.frameOrigins.length > 0}
+			<div class="flex items-center gap-2 text-[12px] text-fg-muted">
+				<span class="shrink-0">The map is at</span>
+				<code class="min-w-0 truncate font-mono text-fg">{mapUrl}</code>
+				<CopyButton value={mapUrl} label="Copy the map's address" />
+			</div>
+		{/if}
 		<div class="flex items-center justify-between gap-4 border-t border-line pt-4">
 			<label for="{id}-updates">
 				<span class="block text-[13px] font-medium text-fg">Check for new releases</span>

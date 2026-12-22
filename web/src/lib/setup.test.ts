@@ -137,7 +137,7 @@ describe('setupChecks', () => {
 	});
 
 	test.each<{ mode: 'host' | 'embedded'; hint: string }>([
-		{ mode: 'host', hint: 'tailscale set --operator' },
+		{ mode: 'host', hint: 'tailscale set --operator=bield' },
 		{ mode: 'embedded', hint: 'log it in again' }
 	])('Tailscale failing in $mode mode', ({ mode, hint }) => {
 		const s = snapshot({
@@ -196,7 +196,7 @@ describe('setupChecks', () => {
 			status: 'attention',
 			detail: "Bield can't open the Docker socket: permission denied."
 		});
-		expect(c.docker.hint).toContain('usermod -aG docker');
+		expect(c.docker.hint).toContain('usermod -aG docker bield');
 		expect(c.systemd).toMatchObject({ status: 'attention', detail: 'exit status 1' });
 		expect(c.systemd.hint).toContain('systemctl');
 	});
@@ -229,7 +229,10 @@ describe('dockerDetail', () => {
 
 describe('dockerHint', () => {
 	test.each([
-		['Bield can’t use /x; add the user Bield runs as to the docker group', 'usermod'],
+		[
+			'Bield can’t use /x; add the user Bield runs as to the docker group',
+			'usermod -aG docker bield'
+		],
 		['there’s no socket at /var/run/docker.sock', 'isn’t installed'],
 		['nothing listens on /var/run/docker.sock', 'systemctl start docker'],
 		['something else', 'Make sure Docker runs']

@@ -148,7 +148,8 @@
 		<EmptyState title="No machine is watched" icon={MessagesSquare}>
 			Threads come from the agents of the machines whose AI tools Bield watches. Turn it on with
 			<span class="text-fg">Watch all</span> on {@render aiUsage()}, or on a machine's page. It
-			needs agent 1.6.0 or newer on Linux or macOS.
+			needs agent 1.6.0 or newer on Linux or macOS, or 1.7.0 or newer on Windows for Claude Code and
+			Codex.
 		</EmptyState>
 	</Card>
 {:else}
@@ -241,7 +242,7 @@
 					{#if threads.length}
 						<ul class="divide-y divide-line">
 							{#each threads as t (`${t.tool}:${t.id}`)}
-								<ThreadRow thread={t} seenAt={d.lastReport} {now} machine={d.name} />
+								<ThreadRow thread={t} seenAt={d.lastReport} {now} machine={d} />
 							{/each}
 						</ul>
 					{:else}
@@ -254,7 +255,7 @@
 									Agents
 								</a> page.
 							{:else if d.reason === 'windows'}
-								Threads needs the Linux or macOS agent.
+								Update the Windows agent to 1.7.0 to see its threads.
 							{:else if reports(d)}
 								No live threads.
 							{:else}

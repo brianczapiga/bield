@@ -20,11 +20,15 @@ type Health struct {
 
 // ErrorBody is the body of every API error response.
 type ErrorBody struct {
-	Error string `json:"error"`
+	Code     string `json:"code,omitempty"`
+	AuthMode string `json:"auth_mode,omitempty"`
+	Error    string `json:"error"`
 }
 
 // Me is the response to GET /api/me: who Bield thinks is asking.
 type Me struct {
+	AuthMode   string `json:"auth_mode,omitempty"`
+	AuthMethod string `json:"auth_method,omitempty"`
 	// SignedIn is false for an anonymous caller.
 	SignedIn bool `json:"signedIn"`
 	// Login is the caller's Tailscale login, such as alice@example.com.
@@ -42,8 +46,7 @@ type Me struct {
 	Reason string `json:"reason,omitempty"`
 	// Token is the name of the API token the request came with, if it came
 	// with one. Login is then the admin who made the token, Name is empty,
-	// and Role is what the token may do now: its own role, or its maker's if
-	// that's lower.
+	// and Role is the token's effective role.
 	Token string `json:"token,omitempty"`
 	// TokenRole is the role the token was made with, if the request came
 	// with one.
@@ -137,9 +140,11 @@ type APIToken struct {
 	Hint string `json:"hint"`
 	// Role is the most the token may do.
 	Role Role `json:"role"`
-	// ActsAs is what the token may do now: Role, or its maker's role if
-	// that's lower. It's empty if the token can't do anything, because it
-	// expired, was revoked, or its maker has no role.
+	// FixedRole means the token keeps its role until revoked or expired.
+	FixedRole bool `json:"fixedRole,omitempty"`
+	// MakerName is the display name of the issuing OIDC administrator.
+	MakerName string `json:"makerName,omitempty"`
+	// ActsAs is the effective role, empty if the token cannot be used.
 	ActsAs Role `json:"actsAs,omitempty"`
 	// CreatedBy is the login of the admin who made it.
 	CreatedBy string    `json:"createdBy"`
@@ -229,6 +234,10 @@ type GeneralSettings struct {
 	// is used in the links and commands Bield writes, such as the agent's
 	// install command. It's empty to use the address of the request.
 	PublicURL string `json:"publicUrl"`
+	// FrameOrigins are the sites, such as http://homeassistant.local:8123,
+	// whose pages may show /embed/map in a frame. No other page of Bield can
+	// be framed.
+	FrameOrigins []string `json:"frameOrigins"`
 	// SetupDone is whether an admin finished or skipped the first-run setup,
 	// which the app shows admins until then.
 	SetupDone bool `json:"setupDone"`
@@ -405,7 +414,10 @@ type ChangeSettings struct {
 type ChangeGeneral struct {
 	Name      *string `json:"name,omitempty"`
 	PublicURL *string `json:"publicUrl,omitempty"`
-	SetupDone *bool   `json:"setupDone,omitempty"`
+	// FrameOrigins replaces the whole list when it's there, even if it's
+	// empty. Only a person can change it, not an API token.
+	FrameOrigins []string `json:"frameOrigins,omitempty"`
+	SetupDone    *bool    `json:"setupDone,omitempty"`
 	// CheckForUpdates turns the check for a newer release on or off.
 	CheckForUpdates *bool `json:"checkForUpdates,omitempty"`
 }
@@ -765,7 +777,8 @@ type Device struct {
 	// Info is what the machine is, if Bield measures it.
 	Info *DeviceInfo `json:"info,omitempty"`
 	// Agent is the device's agent, if one enrolled or reported. Bield
-	// measures the device with it once it reports.
+	// measures the device with it once it reports, unless it measures the
+	// device itself.
 	Agent    *Agent         `json:"agent,omitempty"`
 	Settings DeviceSettings `json:"settings"`
 	// SSH is how Bield logs in to the device, if it can: Linux, macOS and
@@ -803,7 +816,7 @@ type Agent struct {
 	// before the first.
 	LastSeen *time.Time `json:"lastSeen,omitempty"`
 	// Stale reports whether the device is online, but the agent stopped
-	// sending heartbeats.
+	// sending heartbeats. It's never set on a machine Bield measures itself.
 	Stale bool `json:"stale,omitempty"`
 	// Outdated reports whether the agent is older than the one Bield serves.
 	// A new install command updates it.
@@ -1626,6 +1639,8 @@ type Event struct {
 	DeviceID string `json:"deviceId,omitempty"`
 	// Actor is the login of who did it, if someone did. Only admins get it.
 	Actor string `json:"actor,omitempty" bield:"secret"`
+	// ActorName is the display name when the action was taken.
+	ActorName string `json:"actor_name,omitempty" bield:"secret"`
 	// Via is how the actor's request reached Bield when it wasn't the web app:
 	// ViaCLI for the command line and ViaMCP for bield mcp. It's what the
 	// client says in its User-Agent, so it labels the event and proves nothing.
@@ -3315,7 +3330,7 @@ const (
 	NoThreadsWatchOff NoThreads = "watch-off"
 	// NoThreadsAgentTooOld is an agent older than 1.6.0.
 	NoThreadsAgentTooOld NoThreads = "agent-too-old"
-	// NoThreadsWindows is a Windows machine, which has no threads.
+	// NoThreadsWindows is a Windows machine with an agent older than 1.7.0.
 	NoThreadsWindows NoThreads = "windows"
 )
 
@@ -3374,6 +3389,9 @@ type InferenceList struct {
 	// Find is whether an admin turned on finding them. While it's off,
 	// there are none.
 	Find bool `json:"find"`
+	// BaseURL is the address of Bield's OpenAI-compatible /v1, at the
+	// public URL if an admin set one, for clients to use as their base URL.
+	BaseURL string `json:"baseUrl"`
 	// LeftOut are the machines whose agent left runners or models out of
 	// its report, over its limits of 20 runners and 200 models a runner.
 	LeftOut []InferenceLeftOut `json:"leftOut"`

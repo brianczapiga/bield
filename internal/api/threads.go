@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
+	"github.com/manasseh-fikadu/bield/internal/agents"
 	"github.com/manasseh-fikadu/bield/internal/store"
 	"github.com/manasseh-fikadu/bield/internal/threads"
 )
@@ -102,20 +103,22 @@ func (h *handler) stillEnrolled(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // hubBeat answers the heartbeat of an agent on the machine Bield runs on,
-// which is there to read the coding tools: Bield measures the machine itself,
-// so only the heartbeat's threads count.
+// which is there to read the coding tools or find model runners: Bield
+// measures the machine itself, so only the heartbeat's threads and runners
+// count.
 func (h *handler) hubBeat(w http.ResponseWriter, r *http.Request) {
-	reply := heartbeatReply{Coding: &codingFlag{Enabled: true}}
-	var hb struct {
-		Threads   json.RawMessage `json:"threads"`
-		Inference json.RawMessage `json:"inference"`
+	var reply heartbeatReply
+	if h.codingEnabled(r, store.HubID) {
+		reply.Coding = &codingFlag{Enabled: true}
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxHeartbeat)).Decode(&hb) == nil && (len(hb.Threads) > 0 || len(hb.Inference) > 0) {
+	var hb agents.Heartbeat
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxHeartbeat)).Decode(&hb) == nil {
 		h.agentsMu.RLock()
 		defer h.agentsMu.RUnlock()
 		if !h.stillEnrolled(w, r) {
 			return
 		}
+		h.opts.Agents.RecordHub(hb, time.Now())
 		if len(hb.Threads) > 0 && h.codingEnabled(r, store.HubID) {
 			reply.Threads = h.takeThreads(store.HubID, hb.Threads)
 		}
@@ -124,8 +127,11 @@ func (h *handler) hubBeat(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, r, http.StatusOK, reply)
 }
 
-// threadsSince is the first agent that reports threads.
-const threadsSince = "v1.6.0"
+// The first agent versions that report threads on each platform.
+const (
+	threadsSince        = "v1.6.0"
+	windowsThreadsSince = "v1.7.0"
+)
 
 // listThreads answers GET /api/threads with the threads of every machine. A
 // viewer's titles are the tool and the start of the ID, and q only searches
@@ -168,7 +174,7 @@ func (h *handler) listThreads(w http.ResponseWriter, r *http.Request) {
 		}
 		switch {
 		case reports:
-		case d.OS == "windows":
+		case d.OS == "windows" && (d.Agent == nil || semver.Compare("v"+d.Agent.Version, windowsThreadsSince) < 0):
 			td.Reason = NoThreadsWindows
 		case !watched[key]:
 			td.Reason = NoThreadsWatchOff

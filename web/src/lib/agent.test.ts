@@ -51,6 +51,13 @@ describe('agentState', () => {
 			status: 'online',
 			detail: 'Bield runs here and measures it'
 		},
+		{
+			name: 'the hub with an agent',
+			device: device('linux', reporting, { measuredBy: 'hub' }),
+			label: 'Built in',
+			status: 'online',
+			detail: 'Bield runs here and measures it · agent v1.3.0'
+		},
 		{ name: 'no agent', device: device('macOS'), label: 'Not installed', status: 'unknown' },
 		{
 			name: 'an OS the agent skips',

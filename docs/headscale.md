@@ -2,6 +2,10 @@
 
 [Headscale](https://github.com/juanfont/headscale) is an open source control server that Tailscale's own clients can log in to instead of Tailscale's. Bield works with it in both [modes](tailscale.md). Bield only talks to the Tailscale client, so what changes is what the control server tells that client. This page covers what to do differently, and what you'll see. It was tried against Headscale 0.29.7.
 
+### Dashboard sign-in
+
+Headscale enrollment and [dashboard OIDC](configuration.md#openid-connect) are independent. You can use the same issuer with a separate Bield client, or two different issuers. A Headscale login alone cannot open the dashboard in OIDC-only mode.
+
 ## Embedded mode
 
 Give Bield the address of your Headscale server, with `--control-url` or `BIELD_CONTROL_URL`:

@@ -20,6 +20,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/inference"
 	"github.com/manasseh-fikadu/bield/internal/settings"
 	"github.com/manasseh-fikadu/bield/internal/store"
+	"github.com/manasseh-fikadu/bield/internal/threads"
 )
 
 // offAnswer is what an agent hears of model runners while finding them is
@@ -124,23 +125,39 @@ func TestInference(t *testing.T) {
 	}
 }
 
-// The machine Bield runs on reports its runners too, though Bield measures it
-// itself and refuses its heartbeats. The answer to its report says whether
-// finding runners is on.
+// The machine Bield runs on can have an agent while finding runners is on,
+// though Bield measures it itself. Unless its coding tools are watched too,
+// the agent hears nothing of them. With both off, it's turned away.
 func TestInference_hub(t *testing.T) {
 	t.Parallel()
 	st := testStore(t)
-	opts := withStore(t, testTailnet(), st, api.Options{Inference: inference.NewStore()})
+	opts := withStore(t, testTailnet(), st, api.Options{Inference: inference.NewStore(), Threads: threads.NewStore()})
 	opts.Feed = api.NewFeed(api.FeedOptions{
 		Tailnet: opts.Snapshot, Store: st, Agents: opts.Agents,
 		Host: func() hostmetrics.Reading { return hostmetrics.Reading{} },
 	})
 	h := api.New(opts)
-	secret := enrolled(t, st, "bield")
+	enroll := func() *httptest.ResponseRecorder {
+		t.Helper()
+		return sendAs(t, h, http.MethodPost, "/api/agent/enroll", bieldIP, newCode(t, st, time.Now()), "")
+	}
+	if rec := enroll(); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "finding model runners") {
+		t.Fatalf("enrolling with finding off = %d %s, want 409 that says what to turn on", rec.Code, rec.Body)
+	}
 	findRunners(t, opts, true)
+	rec := enroll()
+	var got api.AgentSecret
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || got.Secret == "" {
+		t.Fatalf("enrolling with finding on = %d %s, want a secret", rec.Code, rec.Body)
+	}
+	secret := got.Secret
 
-	if rec := sendBeat(t, h, bieldIP, secret, beatFinding("")); rec.Code != http.StatusConflict {
-		t.Fatalf("heartbeat = %d %s, want 409", rec.Code, rec.Body)
+	if rec := sendBeat(t, h, bieldIP, secret, beatFinding("")); rec.Code != http.StatusOK ||
+		strings.TrimSpace(rec.Body.String()) != `{"inference":{"enabled":true,"report":true}}` {
+		t.Fatalf("heartbeat = %d %s, want 200 that asks for a report and leaves coding out", rec.Code, rec.Body)
+	}
+	if rec := sendBeat(t, h, bieldIP, secret, beatWith("", "")); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "threads") {
+		t.Errorf("heartbeat with threads = %d %s, want 200 that ignores them", rec.Code, rec.Body)
 	}
 	if rec := sendAs(t, h, http.MethodPost, "/api/agent/inference", bieldIP, secret, runnersReport); rec.Code != http.StatusOK ||
 		strings.TrimSpace(rec.Body.String()) != `{"inference":{"enabled":true}}` {
@@ -176,6 +193,9 @@ func TestInference_hub(t *testing.T) {
 		!strings.Contains(rec.Body.String(), `"inference":{"enabled":false}`) {
 		t.Fatalf("report with finding off = %d %s, want 409 and not enabled", rec.Code, rec.Body)
 	}
+	if rec := sendBeat(t, h, bieldIP, secret, beatFinding("")); rec.Code != http.StatusConflict {
+		t.Errorf("heartbeat with finding off = %d %s, want 409", rec.Code, rec.Body)
+	}
 }
 
 // Revoking an agent drops its runners, and a report that was on its way when
@@ -201,6 +221,41 @@ func TestInference_revoked(t *testing.T) {
 	}
 	if _, ok := opts.Inference.Device("laptop", time.Now()); ok {
 		t.Error("Bield kept the runners of a revoked agent")
+	}
+}
+
+// GET /api/inference tells viewers too where Bield's /v1 is: at the public
+// URL if an admin set one, which they can't read in the settings, else where
+// Bield listens, whether finding runners is on or not.
+func TestInference_baseURL(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		appURL    string
+		publicURL string
+		want      string
+	}{
+		{"the host asked", "", "", "http://" + bieldHost + "/v1"},
+		{"where Bield listens", "https://" + bieldHost + "/", "", "https://" + bieldHost + "/v1"},
+		{"the public URL", "https://" + bieldHost, "https://bield.example.com", "https://bield.example.com/v1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			opts := withStore(t, testTailnet(), testStore(t), api.Options{AppURL: tt.appURL, Inference: inference.NewStore()})
+			h := api.New(opts)
+			if tt.publicURL != "" {
+				patchSettings(t, h, `{"general": {"publicUrl": "`+tt.publicURL+`"}}`)
+			}
+			for _, on := range []bool{false, true} {
+				findRunners(t, opts, on)
+				var l api.InferenceList
+				get(t, h, "/api/inference", phoneIP, &l)
+				if l.BaseURL != tt.want {
+					t.Errorf("a viewer's base URL with finding on %v = %q, want %q", on, l.BaseURL, tt.want)
+				}
+			}
+		})
 	}
 }
 

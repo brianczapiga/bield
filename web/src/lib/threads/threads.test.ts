@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Thread, ThreadDevice, ThreadList } from '#lib/api/types.js';
 import {
+	canStopThread,
 	machineCards,
 	parseThreadFilter,
 	quietMinutes,
@@ -76,6 +77,14 @@ describe('quietMinutes', () => {
 	])('%s for %p min is quiet for %p', (state, minutes, want) => {
 		expect(quietMinutes(thread({ state, lastActivityAt: at(minutes) }), now)).toBe(want);
 	});
+});
+
+test('Stop needs a process ID and a machine that accepts Unix signals', () => {
+	const t = thread({ pid: 123 });
+	expect(canStopThread(t, device('pc', { os: 'windows' }))).toBe(false);
+	expect(canStopThread(t, device('mac', { os: 'macos' }))).toBe(true);
+	expect(canStopThread(t, device('linux'))).toBe(true);
+	expect(canStopThread(thread({}), device('linux'))).toBe(false);
 });
 
 describe('tmuxPane', () => {

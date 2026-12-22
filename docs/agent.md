@@ -62,7 +62,19 @@ The agent reads `SERVER_URL`, `SECRET` and `INTERVAL` from its settings file. [T
 
 ## Windows
 
-On Windows the agent is a PowerShell script, [`agent/agent.ps1`](../agent/agent.ps1), that sends the same heartbeat as `agent.sh` every 15 seconds. It runs on Windows PowerShell 5.1, which comes with Windows 10, Windows 11 and Windows Server 2016 and later, and needs nothing installed. It reads the figures from CIM and the performance counters. Windows has no load average, so it sends none, and it doesn't read [AI usage](coding.md) yet. It does find model runners, as `agent.sh` does ([what it sends](coding.md#what-it-sends)).
+On Windows the agent is a PowerShell script, [`agent/agent.ps1`](../agent/agent.ps1), that sends the same heartbeat as `agent.sh` every 15 seconds. It runs on Windows PowerShell 5.1, which comes with Windows 10, Windows 11 and Windows Server 2016 and later, and needs nothing installed. It reads the figures from CIM and the performance counters. Windows has no load average, so it sends none. From 1.7.0 it can read [AI usage](coding.md) and [live threads](threads.md) for Claude Code and Codex. It does find model runners, as `agent.sh` does ([what it sends](coding.md#what-it-sends)).
+
+In the loop the agent looks up the users of the busiest processes in the background. A single run with `-Print` or `-Once` waits for the lookups to finish. A new process can have a blank user until a later heartbeat. Windows can also deny the lookup, in which case the agent leaves the user blank and tries again.
+
+### Choosing whose sessions to read
+
+The scheduled task runs as SYSTEM. To watch Claude Code and Codex, open `C:\Program Files\bield-agent\env` as administrator and add a line naming the Windows profiles you want to watch. For example, to watch just Alice, add `BIELD_SESSION_HOMES=C:\Users\Alice`. Separate profiles with a semicolon. Spaces in a profile name are fine. Leave the other lines alone, especially the secret.
+
+Restart the **bield-agent** task in Task Scheduler and turn on **Watch** on the machine's **AI usage** card. With no profiles set, the task only looks in SYSTEM's own home. Running the script yourself looks in your own home by default. The agent skips junctions and symbolic links. Use the full physical path to each profile. If the path Windows returns after opening a file differs, the agent skips it and logs a hint. Check for drive aliases and short (8.3) names. The installer keeps your choice on update.
+
+If you see no sessions, check `BIELD_SESSION_HOMES` and run `-SessionsPrint` and `-ThreadsPrint` with the [same settings](coding.md#what-it-sends).
+
+When it first finds a session directory, the agent uses PowerShell's `Add-Type` to compile a small C# helper once per process. It checks the path of the open file before reading it, even if a directory changed since the scan began. It also asks Windows which process has each Codex writer lock file open. If policy blocks compilation, the agent logs the failure once and skips files it can't verify. Heartbeats still run.
 
 ### Installing it on Windows
 
@@ -149,7 +161,7 @@ An agent's heartbeat carries its secret, and Bield checks two things: the secret
 
 An agent that gets a 401, 403 or 409 waits 5 minutes before it tries again, because Bield isn't going to change its mind soon. A machine that has only just joined the tailnet may get a 404 for up to ten seconds, until Bield's next look at the tailnet. The agent keeps trying.
 
-Bield refuses an agent on a machine it measures itself, with a 409. If you run Bield on a Linux machine, don't install an agent there. The one thing such a machine can use an agent for is [AI usage](coding.md), which Bield can't read for itself. Once an admin turns it on for that machine, Bield lets an agent enroll there, and answers its heartbeats without keeping their metrics, so that agent only reads the AI tools' sessions.
+Bield refuses an agent on a machine it measures itself, with a 409. If you run Bield on a Linux machine, don't install an agent there. Such a machine can use an agent for two things that Bield can't do itself: [AI usage](coding.md), and finding model runners such as Ollama. While an admin has AI usage on for that machine, or **Find local model runners** on in Settings, Bield lets an agent enroll there. It answers that agent's heartbeats without keeping their metrics. The Agents page still lists the machine as **Built in**, with the agent's version, and an admin can update or revoke it there.
 
 ## When a machine doesn't report
 

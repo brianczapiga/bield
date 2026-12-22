@@ -249,14 +249,14 @@ func TestListThreads(t *testing.T) {
 		synctest.Wait()
 		tn := testTailnet()
 		status, _ := tn.Status(t.Context())
-		for i, osName := range []string{"linux", "linux", "windows", "macOS"} {
+		for i, osName := range []string{"linux", "linux", "windows", "windows"} {
 			status.Peers[i].OS = osName
 		}
 		tn.SetStatus(*status)
 		opts := withStore(t, tn, st, api.Options{Threads: threads.NewStore()})
 		h := api.New(opts)
 		// The laptop reports; the phone's agent is too old; the server is on
-		// Windows; the tablet isn't watched.
+		// Windows before 1.7.0; the tablet has the new Windows agent but isn't watched.
 		for _, d := range []struct {
 			name    string
 			ip      netip.Addr
@@ -265,7 +265,7 @@ func TestListThreads(t *testing.T) {
 		}{
 			{"laptop", laptopIP, agent.Version, true},
 			{"phone", phoneIP, "1.5.1", true},
-			{"server", serverIP, agent.Version, true},
+			{"server", serverIP, "1.6.0", true},
 			{"tablet", tabletIP, agent.Version, false},
 		} {
 			secret := enrolled(t, st, d.name)

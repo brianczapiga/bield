@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, test, type Page } from '@playwright/test';
 
 // What every page says when it can't load its data.
@@ -353,8 +355,18 @@ test('the inference page shows every runner of the demo, and searches and filter
 	]) {
 		await expect(main.locator('dt', { hasText: label }).locator('+ dd')).toHaveText(value);
 	}
+	// Bield's own machine has no agent, which the page says though others have runners.
+	await expect(main.getByText(/needs an agent there to find its runners/)).toBeVisible();
+	// Bield's /v1 is where the demo listens, and an admin can make a token for it.
+	await expect(main.locator('code', { hasText: /^https?:\/\/[^/]+\/v1$/ })).toBeVisible();
+	await expect(main.getByRole('button', { name: 'Copy address' })).toBeVisible();
+	await expect(main.getByRole('link', { name: 'Make one in Settings' })).toHaveAttribute(
+		'href',
+		/\/settings\?tab=tokens$/
+	);
 	const desktop = machine('Desktop');
 	await expect(desktop.getByText('brightwing:8b', { exact: true })).toBeVisible();
+	await expect(desktop.getByText(/^\d+ requests? in the last hour/).first()).toBeVisible();
 	await expect(desktop.getByText('served over SSH · found', { exact: false })).toBeVisible();
 	await expect(desktop.getByText(':11434', { exact: true })).toBeVisible();
 	await expect(desktop.getByText('ollama.service', { exact: true })).toBeVisible();
@@ -403,7 +415,38 @@ test('the inference page says when the switch is off or nothing is found', async
 	await page.goto('/inference');
 	await expect(main.getByText('No runners found')).toBeVisible();
 	await expect(main.getByText(/Bield looks for Ollama, LM Studio, vLLM/)).toBeVisible();
+	await expect(main.getByText(/needs an agent there to find its runners/)).toBeVisible();
+	await expect(main.getByRole('button', { name: 'Install the agent' })).toBeVisible();
 	expect(problems).toEqual([]);
+});
+
+test('the install dialog on the machine Bield runs on says when its agent reports', async ({
+	page
+}) => {
+	// The stream sends one snapshot and ends, so the page connects again for the next.
+	let enrolledAt: string | null = null;
+	await page.route('**/api/stream', async (route) => {
+		const snap = await (await page.request.get('/api/snapshot')).json();
+		if (enrolledAt) {
+			const hub = snap.devices.find((d: { measuredBy?: string }) => d.measuredBy === 'hub');
+			hub.agent = { version: '1.7.0', enrolledAt, lastSeen: snap.generatedAt };
+		}
+		await route.fulfill({
+			contentType: 'text/event-stream',
+			body: `event: snapshot\ndata: ${JSON.stringify(snap)}\n\n`
+		});
+	});
+	const problems = await visit(page, '/inference');
+	const main = page.getByRole('main');
+
+	await main.getByRole('button', { name: 'Install the agent' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByText('Waiting for a machine to enroll')).toBeVisible();
+	enrolledAt = new Date(Date.now() + 60_000).toISOString();
+	await expect(dialog.getByText(/is reporting\./)).toBeVisible({ timeout: 15_000 });
+	await dialog.getByRole('button', { name: 'Done' }).click();
+	await expect(main.getByText(/needs an agent there to find its runners/)).toHaveCount(0);
+	expect(problems.filter((p) => !p.includes('/api/stream'))).toEqual([]);
 });
 
 test('a viewer sees no ports, processes, units or containers of runners', async ({
@@ -433,6 +476,9 @@ test('a viewer sees no ports, processes, units or containers of runners', async 
 		for (const hidden of ['ollama.service', 'llama-swap.service', 'python3', 'vllm', 'localai']) {
 			await expect(main.getByText(hidden, { exact: true })).toHaveCount(0);
 		}
+		// Only admins make API tokens.
+		await expect(main.getByText('Ask an admin for one.')).toBeVisible();
+		await expect(main.getByRole('link', { name: 'Make one in Settings' })).toHaveCount(0);
 		expect(problems).toEqual([]);
 	} finally {
 		await page.unroute('**/api/**');
@@ -462,3 +508,61 @@ for (const [path, what] of [
 		await expect(page.getByText(`${what} are turned off in this demo`)).toBeVisible();
 	});
 }
+
+test('another site can frame the map if an admin allows it, and nothing else', async ({
+	page,
+	baseURL
+}, info) => {
+	test.skip(info.project.name !== 'desktop', 'both projects would change the same setting');
+
+	// A dashboard on another origin, which frames the page its own path names.
+	const dashboard = createServer((req, res) => {
+		res.setHeader('Content-Type', 'text/html');
+		res.end(`<iframe src="${baseURL}${req.url}" width="400" height="700"></iframe>`);
+	});
+	await new Promise<void>((done) => dashboard.listen(0, '127.0.0.1', done));
+	const site = `http://127.0.0.1:${(dashboard.address() as AddressInfo).port}`;
+	const allow = async (frameOrigins: string[]) => {
+		const res = await page.request.patch('/api/settings', {
+			headers: { 'X-Bield': '1' },
+			data: { general: { frameOrigins } }
+		});
+		expect(res.ok()).toBe(true);
+	};
+	const map = page.frameLocator('iframe');
+	/** Opens the dashboard with a page of Bield's that the browser has to refuse. */
+	const refused = async (path: string) => {
+		const refusal = page.waitForEvent('console', (m) => m.text().includes('frame-ancestors'));
+		await page.goto(site + path);
+		await refusal;
+		await expect(map.getByRole('heading')).toHaveCount(0);
+	};
+
+	try {
+		await refused('/embed/map');
+
+		await allow([site]);
+		await page.emulateMedia({ colorScheme: 'light' });
+		await page.goto(`${site}/embed/map`);
+		await expect(map.getByRole('heading', { name: 'Network' })).toBeVisible();
+		await expect(map.getByRole('link', { name: 'NAS' })).toBeVisible();
+		await expect(map.locator('html')).toHaveAttribute('data-theme', 'light');
+		await expect(map.getByRole('navigation')).toHaveCount(0);
+		// The browser checks who frames Bield only when a page loads, so a link
+		// that stayed in the frame would take the terminal in with it.
+		expect(await map.locator('a').count()).toBeGreaterThan(5);
+		await expect(map.locator('a:not([target="_blank"])')).toHaveCount(0);
+		const opened = page.waitForEvent('popup');
+		await map.getByRole('link', { name: 'NAS' }).click();
+		await expect((await opened).getByRole('heading', { name: 'NAS' }).first()).toBeVisible();
+		await expect(map.getByRole('heading', { name: 'Network' })).toBeVisible();
+
+		await page.goto(`${site}/embed/map?theme=dark`);
+		await expect(map.locator('html')).toHaveAttribute('data-theme', 'dark');
+		await refused('/');
+		await refused('/terminal');
+	} finally {
+		await allow([]);
+		dashboard.close();
+	}
+});

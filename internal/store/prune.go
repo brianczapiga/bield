@@ -103,6 +103,7 @@ var retention = []struct {
 	{"coding_limits", fixed(30 * 24 * time.Hour), "DELETE FROM coding_limits WHERE seen_at < ?", nil},
 	{"coding_tools", fixed(30 * 24 * time.Hour), "DELETE FROM coding_tools WHERE at < ?", nil},
 	// An enrollment code goes once it expires.
+	{"oidc_sessions", fixed(0), "DELETE FROM oidc_sessions WHERE expires_at < ?", nil},
 	{"enrollment_codes", fixed(0), "DELETE FROM enrollment_codes WHERE expires_at < ?", nil},
 }
 

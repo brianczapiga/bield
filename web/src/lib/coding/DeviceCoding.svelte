@@ -90,10 +90,10 @@
 		}
 	}
 
-	// The machine Bield runs on is measured by Bield itself, so its agent is
-	// there only to read the AI tools' files. Bield doesn't list that agent
-	// (it keeps none of its heartbeats), so it is known by what it has sent.
+	// The machine Bield runs on is measured by Bield itself, so it has no
+	// agent unless an admin adds one.
 	const builtIn = $derived(device.measuredBy === 'hub');
+	let installing = $state(false);
 	const agentVersion = $derived(device.agent?.version);
 	const tooOld = $derived(!!agentVersion && versionBefore(agentVersion, minAgentVersion));
 	const hasData = $derived(
@@ -104,7 +104,7 @@
 	const reported = $derived(hasData || !!summary?.sources.length);
 	const hasNotes = $derived(!!summary?.sources.some((s) => sourceHint(s, 'this machine')));
 	const builtInNote =
-		"Bield measures this machine itself, so an agent here is only for reading the AI tools' sessions.";
+		"Bield measures this machine itself, so an agent here only reads the AI tools' sessions and finds model runners.";
 
 	$effect(() => {
 		glance = summary
@@ -196,17 +196,24 @@
 			</AdminOnly>
 		</div>
 	{:else}
-		{#if builtIn && !reported}
-			<!-- Bield measures this machine, so it has no agent unless an admin adds one for this. -->
+		{#if builtIn && (!reported || installing)}
 			<div
 				class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-4 py-2.5"
 			>
 				<p class="min-w-0 flex-1 basis-72 text-[13px] leading-5 text-fg-muted">
 					{builtInNote} Nothing has come from it yet.
 				</p>
-				<AdminOnly>
-					<AddAgent {device} label="Install the agent" variant="primary" size="xs" />
-				</AdminOnly>
+				{#if !device.agent || installing}
+					<AdminOnly>
+						<AddAgent
+							{device}
+							label="Install the agent"
+							variant="primary"
+							size="xs"
+							bind:open={installing}
+						/>
+					</AdminOnly>
+				{/if}
 			</div>
 		{:else if !builtIn && (!device.agent || tooOld)}
 			<p class="border-b border-line px-4 py-2.5 text-[13px] leading-5 text-fg-muted">

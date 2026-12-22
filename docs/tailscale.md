@@ -1,6 +1,8 @@
 # Bield and Tailscale
 
-Bield gets everything about your tailnet from Tailscale: the devices, how traffic reaches each one, and who is signing in. It connects in one of two modes, set with `--tailscale` or `BIELD_TAILSCALE`.
+With [OpenID Connect](configuration.md#openid-connect), Bield still needs one of the two node modes below. Only dashboard sign-in changes.
+
+By default, Bield gets everything about your tailnet from Tailscale: the devices, how traffic reaches each one, and who is signing in. It connects in one of two modes, set with `--tailscale` or `BIELD_TAILSCALE`.
 
 | | Embedded (default) | Host |
 | --- | --- | --- |
@@ -103,7 +105,7 @@ Your tailnet is the login. For every request, Bield asks Tailscale which device 
 - A device that belongs to a user signs that user in, as everywhere on Tailscale: anyone using your laptop is you to Bield.
 - Tagged devices, which belong to no one, and addresses Tailscale doesn't know are anonymous.
 - Bield's own node is anonymous too. In host mode, that node is the machine Bield runs on, so open Bield from another device. Any program on that machine can connect to Bield, and it shouldn't count as the machine's owner.
-- A request that carries an [API token](cli.md#api-tokens) acts as that token instead, from any device, with the token's role and never more than its maker's. It's the one thing in a request that changes who Bield thinks is asking, and only an admin can make one.
+- A request that carries an [API token](cli.md#api-tokens) acts as that token instead, from any device, with its assigned role. Tokens created through Tailscale are also limited by their maker's current role. It's the one thing in a request that changes who Bield thinks is asking, and only an admin can make one.
 - `GET /api/me` says who Bield thinks you are, or why you're anonymous.
 
 Tailscale identifies devices, not the people or programs using them, so anything running on a device you're logged in to acts as you. If a server runs other people's code, give its Tailscale node a tag, so that connections from it are anonymous.

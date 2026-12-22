@@ -7,6 +7,7 @@
 	import { isAdmin } from '#lib/access.js';
 	import { request } from '#lib/api/client.js';
 	import type { InferenceList, InferenceModel, InferenceRunner } from '#lib/api/types.js';
+	import AddAgent from '#lib/devices/AddAgent.svelte';
 	import { ago, bytes, timeOfDay } from '#lib/format.js';
 	import {
 		choices,
@@ -15,9 +16,9 @@
 		machineGroups,
 		modelState,
 		parseFilter,
+		requestsText,
 		runnerNames,
-		states,
-		windowsMachines
+		states
 	} from '#lib/inference/inference.js';
 	import { live } from '#lib/live.svelte.js';
 	import type { Tone } from '#lib/status.js';
@@ -102,7 +103,8 @@
 	const total = $derived(list ? counts(list) : { runners: 0, models: 0, loaded: 0 });
 	const name = $derived(list ? clientNames(list) : (_: InferenceRunner, m: InferenceModel) => m.id);
 	const picks = $derived(list ? choices(list) : { machines: [], kinds: [] });
-	const windows = $derived(windowsMachines(live.snapshot?.devices ?? []));
+	const hub = $derived(live.snapshot?.devices.find((d) => d.measuredBy === 'hub'));
+	let installing = $state(false);
 
 	const tones: Record<string, Tone> = {
 		up: 'green',
@@ -138,7 +140,7 @@
 	<Card>
 		<EmptyState title="Bield isn't looking for model runners" icon={Cpu}>
 			Turn on <span class="text-fg">Find local model runners</span> in Settings, and agents 1.7.0 or
-			newer on Linux and macOS look for the runners on their machines.
+			newer look for the runners on their machines.
 			{#if isAdmin(page.data.me)}
 				<div class="mt-3">
 					<a href={`${resolve('/settings')}?tab=inference`} class={buttonClass('primary', 'xs')}>
@@ -149,16 +151,21 @@
 		</EmptyState>
 	</Card>
 {:else}
-	{#if windows.length}
-		<p class="mb-4 text-[12px] leading-5 text-fg-faint">
-			Not yet on Windows: Bield doesn't look for runners on {windows.join(', ')}.
-		</p>
+	{#if hub && (!hub.agent || installing)}
+		<div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+			<p class="text-[12px] leading-5 text-fg-faint">
+				Bield runs on {hub.name} and measures it itself, but needs an agent there to find its runners.
+			</p>
+			{#if isAdmin(page.data.me)}
+				<AddAgent device={hub} label="Install the agent" size="xs" bind:open={installing} />
+			{/if}
+		</div>
 	{/if}
 	{#if list.runners.length === 0}
 		<Card>
 			<EmptyState title="No runners found" icon={Cpu}>
 				Bield looks for {runnerNames.join(', ')} and other OpenAI-compatible servers on the machines with
-				agent 1.7.0 or newer on Linux and macOS.
+				agent 1.7.0 or newer.
 			</EmptyState>
 		</Card>
 	{:else}
@@ -170,6 +177,33 @@
 				</div>
 			{/each}
 		</dl>
+
+		<div class="mb-6 max-w-xl">
+			<p class="text-[12px] leading-4 text-fg-subtle">OpenAI-compatible address</p>
+			<div
+				class="mt-1 flex items-center gap-2 rounded-lg border border-line bg-canvas py-1.5 pr-1.5 pl-3"
+			>
+				<code
+					class="min-w-0 flex-1 overflow-x-auto font-mono text-[12.5px] whitespace-nowrap text-fg"
+				>
+					{list.baseUrl}
+				</code>
+				<CopyButton value={list.baseUrl} label="Copy address" />
+			</div>
+			<p class="mt-1.5 text-[12px] leading-5 text-fg-faint">
+				Clients use one of Bield's API tokens as their API key.
+				{#if isAdmin(page.data.me)}
+					<a
+						href={`${resolve('/settings')}?tab=tokens`}
+						class="text-fg-muted underline decoration-line-heavy underline-offset-4 hover:text-fg"
+					>
+						Make one in Settings
+					</a>.
+				{:else}
+					Ask an admin for one.
+				{/if}
+			</p>
+		</div>
 
 		<div class="mb-4 flex flex-wrap items-center gap-2">
 			<Input
@@ -294,6 +328,9 @@
 															.filter(Boolean)
 															.join(' · ')}
 													</span>
+													{#if requestsText(m)}
+														<span class="text-fg-subtle">{requestsText(m)}</span>
+													{/if}
 												</li>
 											{/each}
 										</ul>

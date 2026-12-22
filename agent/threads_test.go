@@ -23,24 +23,6 @@ import (
 	"unicode/utf8"
 )
 
-// threadsReport is the body of POST /api/agent/threads, as threads.Report in internal/threads.
-type threadsReport struct {
-	V       int `json:"v"`
-	Threads []struct {
-		ID             string          `json:"id"`
-		Tool           string          `json:"tool"`
-		State          string          `json:"state"`
-		Title          string          `json:"title"`
-		Project        string          `json:"project"`
-		StartedAt      int64           `json:"startedAt"`
-		LastActivityAt int64           `json:"lastActivityAt"`
-		PID            int64           `json:"pid"`
-		PIDStart       json.RawMessage `json:"pidStart"`
-		Tmux           string          `json:"tmux"`
-	} `json:"threads"`
-	LeftOut int `json:"leftOut"`
-}
-
 const threadsData = "testdata/threads"
 
 // A threadsMachine is spec 1's fixtures laid out as one machine: the four tools' files in one
@@ -766,16 +748,6 @@ func copyFile(t *testing.T, src, dst string) {
 		t.Fatal(err)
 	}
 	writeFile(t, dst, string(b))
-}
-
-func writeFile(t *testing.T, path, text string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o600); err != nil { //nolint:gosec // G703: the path is in a temp dir.
-		t.Fatal(err)
-	}
 }
 
 func writeExec(t *testing.T, path, text string) {

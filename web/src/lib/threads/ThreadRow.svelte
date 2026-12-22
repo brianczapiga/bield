@@ -5,13 +5,13 @@
 	there for admins, since the hub sends them to no one else, and so is Open,
 	which opens the browser terminal at the thread's pane. A stale thread,
 	whose machine stopped reporting, is greyed and says when it was last seen.
-	Admins get Stop on a thread whose process the hub knows.
+	Admins get Stop on a thread whose process the hub can signal.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { isAdmin } from '#lib/access.js';
-	import type { Thread } from '#lib/api/types.js';
+	import type { Thread, ThreadDevice } from '#lib/api/types.js';
 	import { toolName } from '#lib/coding/coding.js';
 	import ToolMark from '#lib/coding/ToolMark.svelte';
 	import { ago } from '#lib/format.js';
@@ -19,15 +19,21 @@
 	import { buttonClass } from '#lib/ui/button.js';
 	import type { Tone } from '#lib/status.js';
 	import StopThread from './StopThread.svelte';
-	import { quietMinutes, stateLabels, tmuxPane, type ThreadState } from './threads.js';
+	import {
+		canStopThread,
+		quietMinutes,
+		stateLabels,
+		tmuxPane,
+		type ThreadState
+	} from './threads.js';
 
 	interface Props {
 		thread: Thread;
 		/** When its machine last reported, for a stale thread. */
 		seenAt?: string;
 		now?: number;
-		/** The name of its machine, for Stop. */
-		machine?: string;
+		/** Its machine, for Stop. */
+		machine?: ThreadDevice;
 	}
 
 	let { thread: t, seenAt, now = Date.now(), machine }: Props = $props();
@@ -74,8 +80,8 @@
 		{#if openHref}
 			<a href={openHref} class={buttonClass('secondary', 'xs')}>Open</a>
 		{/if}
-		{#if t.pid && isAdmin(page.data.me)}
-			<StopThread thread={t} machine={machine ?? t.deviceId} />
+		{#if machine && isAdmin(page.data.me) && canStopThread(t, machine)}
+			<StopThread thread={t} machine={machine.name} />
 		{/if}
 		<Badge {tone} class={t.state === 'waiting' ? 'font-semibold' : undefined}>{label}</Badge>
 		<span class="w-28 text-right text-[12px] text-fg-faint">

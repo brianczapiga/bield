@@ -40,7 +40,7 @@
 				level === 'crit'
 					? 'text-red-fg'
 					: level === 'warn'
-						? 'text-amber'
+						? 'text-amber-fg'
 						: dim || value === null
 							? 'text-fg-faint'
 							: bright

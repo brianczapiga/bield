@@ -39,6 +39,9 @@ type sources struct {
 	directAt map[string]time.Time
 	// open holds the keys of the alerts that were open before this snapshot.
 	open map[string]bool
+	// hubAgent is the agent on the machine Bield runs on, if Bield measures
+	// that machine itself.
+	hubAgent agents.Hub
 	// enrolled holds the enrollments of the agents, by the ID of the node
 	// each runs on.
 	enrolled map[string]store.Enrollment
@@ -139,7 +142,7 @@ func newSnapshot(src sources, now time.Time) (Snapshot, []machine) {
 		// measure, an agent can. In embedded mode, that machine's own node
 		// is a peer.
 		if dev.self || d.SameMachine {
-			dev.host = src.host
+			dev.host, dev.hubAgent = src.host, src.hubAgent
 		}
 		id := historyID(d, dev.self)
 		if r, ok := src.agents[id]; ok {
@@ -231,8 +234,10 @@ type deviceInput struct {
 	// runs on.
 	host *hostmetrics.Reading
 	// agent is what the device's agent last reported, and enrollment is
-	// when it enrolled, if it has. They're only used if host is nil.
+	// when it enrolled, if it has. If host isn't nil, hubAgent is used in
+	// place of agent.
 	agent      *agents.Report
+	hubAgent   agents.Hub
 	enrollment *store.Enrollment
 	// thresholds are the device's own, or else the settings'.
 	thresholds settings.Thresholds
@@ -278,6 +283,15 @@ func newDevice(s tailnet.Snapshot, in deviceInput, now time.Time) (Device, machi
 			m.current = h.Err == nil && now.Sub(h.Sample.At) < freshFor
 		}
 		out.Info = newInfo(h.Info)
+		if e := in.enrollment; e != nil {
+			// It's never stale: Bield refuses its heartbeats while it has
+			// nothing for the agent to do.
+			a := in.hubAgent
+			out.Agent = &Agent{
+				Version: a.Version, LastSeen: timePtr(a.ReceivedAt), Outdated: a.Version != "" && agent.Older(a.Version),
+				EnrolledAt: timePtr(e.At), EnrolledBy: e.By,
+			}
+		}
 	case in.agent != nil || in.enrollment != nil:
 		out.Agent = &Agent{}
 		if e := in.enrollment; e != nil {

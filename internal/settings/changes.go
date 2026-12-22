@@ -8,8 +8,8 @@ import (
 )
 
 // Changes describes what differs between two settings, as sentences for the
-// activity log, one for each part of the settings that changed. The public
-// URL's value is left out of them.
+// activity log, one for each part of the settings that changed. The values of
+// the public URL and of the sites that can show the map are left out of them.
 func Changes(before, after Settings) []string {
 	var out []string
 	if before.General.Name != after.General.Name {
@@ -21,6 +21,13 @@ func Changes(before, after Settings) []string {
 		out = append(out, "Cleared the public URL")
 	default:
 		out = append(out, "Changed the public URL")
+	}
+	switch {
+	case slices.Equal(before.General.FrameOrigins, after.General.FrameOrigins):
+	case len(after.General.FrameOrigins) == 0:
+		out = append(out, "Stopped other sites from showing the network map")
+	default:
+		out = append(out, "Changed which sites can show the network map")
 	}
 	switch {
 	case before.General.SetupDone == after.General.SetupDone:

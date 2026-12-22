@@ -336,7 +336,7 @@ func (f *Feed) build(ctx context.Context) *published {
 		src.host = &h
 	}
 	if f.opts.Agents != nil {
-		src.agents = f.opts.Agents.Reports()
+		src.agents, src.hubAgent = f.opts.Agents.Reports(), f.opts.Agents.Hub()
 	}
 	now := time.Now()
 	f.recordPings(ctx, src.tailnet.Pings)

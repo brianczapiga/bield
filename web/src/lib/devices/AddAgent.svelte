@@ -30,6 +30,11 @@
 		size?: ButtonSize;
 		icon?: Snippet;
 		class?: string;
+		/**
+		 * Whether the dialog is open. A page that shows the button only while
+		 * the device has no agent keeps it until the dialog closes.
+		 */
+		open?: boolean;
 	}
 
 	let {
@@ -38,10 +43,10 @@
 		variant = 'secondary',
 		size = 'sm',
 		icon,
-		class: className
+		class: className,
+		open = $bindable(false)
 	}: Props = $props();
 
-	let open = $state(false);
 	let code = $state<AgentCode | null>(null);
 	let error = $state<string | null>(null);
 	/** What the install over SSH printed, once it ended. */

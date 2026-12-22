@@ -42,6 +42,46 @@ A flag wins over its environment variable, and the variable wins over the defaul
 
 The Docker image sets `BIELD_DATA_DIR=/data`, and the install script sets it to `/var/lib/bield`.
 
+### OpenID Connect
+
+By default Bield asks Tailscale who opened the dashboard. To use your identity provider instead, register a confidential web client with the authorization code and refresh token grants. For the example below, register exactly `https://bield.example.org/auth/oidc/callback` as its redirect URI. Supply the client secret and encryption key separately through your secret manager.
+
+```sh
+BIELD_AUTH_MODE=oidc
+BIELD_OIDC_PUBLIC_URL=https://bield.example.org
+BIELD_OIDC_ISSUER=https://login.example.org/realms/ops
+BIELD_OIDC_CLIENT_ID=bield
+BIELD_OIDC_ADMIN_GROUPS='["/operators"]'
+BIELD_OIDC_SESSION_TTL=24h
+```
+
+Only members of `/operators` can sign in with this configuration. To give another group read-only access, set `BIELD_OIDC_VIEWER_GROUPS` to a JSON array of group names. With no role mappings or explicit default, all OIDC sign-ins are denied.
+
+| Environment variable | Meaning |
+| --- | --- |
+| `BIELD_AUTH_MODE` | `tailscale` (default), `oidc` for OIDC alone, or `both` to offer a choice. Demo mode only supports the default. |
+| `BIELD_OIDC_PUBLIC_URL` | HTTPS origin of the dashboard, without a path. Open this address to sign in. |
+| `BIELD_OIDC_TRUSTED_PROXIES` | Optional JSON array of direct proxy IP addresses, for example `["100.64.0.5"]`. Only these peers can supply a single client IP for login limits. Configure the proxy to overwrite `X-Forwarded-For` with the connection address. |
+| `BIELD_OIDC_ISSUER` | Exact HTTPS issuer, including any realm path. |
+| `BIELD_OIDC_CLIENT_ID`, `BIELD_OIDC_CLIENT_SECRET` | Bield's client credentials. |
+| `BIELD_OIDC_TOKEN_ENCRYPTION_KEY` | A persistent base64-encoded 32-byte key. Generate it once with `openssl rand -base64 32`. Keep it separate from the database and its backups. Changing it invalidates stored sessions. |
+| `BIELD_OIDC_SESSION_TTL` | Maximum session length from sign-in. Defaults to `24h`. Use `720h` for 30 days. Refresh does not reset this clock. |
+| `BIELD_OIDC_OFFLINE_ACCESS_ENABLED` | Set to `true` to request `offline_access` with consent when the provider needs it to issue refresh tokens. Defaults to `false`. |
+| `BIELD_OIDC_DEFAULT_ROLE` | `deny` (default), `viewer` (read-only) or `admin`. Applies to unmatched users only when both viewer lists are empty. Choosing `admin` gives those users shell-level access. |
+| `BIELD_OIDC_GROUPS_CLAIM` | Top-level ID token claim. By default Bield reads `groups`, or `group` if absent. Accepts a string or an array of strings. |
+| `BIELD_OIDC_ADMIN_GROUPS`, `BIELD_OIDC_ADMIN_SUBJECTS` | JSON arrays of group names or subject IDs. Any match grants admin. |
+| `BIELD_OIDC_VIEWER_GROUPS`, `BIELD_OIDC_VIEWER_SUBJECTS` | JSON arrays. Any match grants viewer unless already an admin. If either list has entries, unmatched users are denied. Otherwise they get the default role. |
+
+Match group names exactly, including case and any leading slash. Subjects are the issuer's `sub` values. Email addresses and tailnet ownership never grant an OIDC role. Make sure the provider includes the configured groups in ID tokens at sign-in and renewal.
+
+Bield still joins the tailnet. For a reverse proxy, use `oidc` so the proxy machine's Tailscale identity cannot grant dashboard access. Forward the original host and WebSocket upgrades over the tailnet to the application listener. Keep the setup page private. A proxy makes Bield reachable by anyone who can reach that proxy, including clients with API tokens. Restrict access accordingly.
+
+Browser navigation to the native name redirects to the configured public URL. Alert links use that URL too. For VS Code, serve HTTPS on the same public hostname at each configured editor port. Forward that port to the matching listener with the original Host (including port), cookies and WebSocket upgrades. Each editor needs its own origin.
+
+Login allows a burst of ten attempts per client IP and refills one attempt every ten seconds. Without a trusted proxy setting, users sharing a proxy share its limit. If discovery is unavailable at startup, monitoring continues while Bield retries after one second, doubling the delay up to one minute.
+
+The provider can end a session early. At the session deadline the browser starts authorization again, which may be automatic if the provider still has a sign-in session. Signing out of Bield ends the local session.
+
 ## bield admin, backup and healthcheck
 
 | Command | Flag | Environment variable | What it does |
@@ -115,7 +155,7 @@ The agent reads a file of `NAME=value` lines, which `~/.config/bield-agent/env` 
 | `SERVER_URL` | none | Bield's address, such as `https://bield.example.ts.net`. Required. |
 | `SECRET` | none | The agent's own secret, which it got when it enrolled. Required, and kept in a file only its user can read. |
 | `INTERVAL` | `15` | Seconds between heartbeats. |
-| `BIELD_SESSION_HOMES` | the agent's home | Home directories that the agent reads the AI tools' sessions in ([AI usage](coding.md)), separated by spaces, such as `/home/alice /root`. It only reads them while an admin has turned AI usage on for the machine. The install command keeps it when you update. |
+| `BIELD_SESSION_HOMES` | the agent's home | Home directories that the agent reads the AI tools' sessions in ([AI usage](coding.md)), separated by spaces, such as `/home/alice /root`. On [Windows](agent.md#choosing-whose-sessions-to-read) use a semicolon, as in `C:\Users\Alice;C:\Users\Bob`. It only reads them while an admin has turned AI usage on for the machine. The install command keeps it when you update. |
 | `SESSIONS_INTERVAL` | `60` | Seconds between reading AI tool sessions. |
 | `THREADS_INTERVAL` | `15` | Seconds between looking at which AI tool sessions are running. |
 | `INFERENCE_INTERVAL` | `60` | Seconds between looking for model runners, while finding them is on ([AI usage](coding.md#what-it-sends)). The Windows agent reads it too. |

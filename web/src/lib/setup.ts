@@ -54,7 +54,7 @@ function tailscaleCheck(s: Snapshot | null, mode: TailscaleMode | undefined): Se
 			detail: `Bield can't read the tailnet${c.error ? `: ${c.error}` : '.'}`,
 			hint:
 				mode === 'host'
-					? 'Make sure Tailscale is running on this machine (tailscale status), and that the user Bield runs as may use it: sudo tailscale set --operator=$USER. Then restart Bield.'
+					? 'Make sure Tailscale is running on this machine (tailscale status), and that the user Bield runs as may use it (with the install script: sudo tailscale set --operator=bield). Then restart Bield.'
 					: 'Restart Bield. If its node was logged out of the tailnet, open the setup page on its machine to log it in again.'
 		};
 	}
@@ -162,7 +162,7 @@ export function dockerDetail(error: string): string {
 /** What to do about the error that Bield got from Docker's socket. */
 export function dockerHint(error: string): string {
 	if (error.includes('docker group')) {
-		return 'Add the user Bield runs as to the docker group (sudo usermod -aG docker $USER), then restart Bield.';
+		return 'Add the user Bield runs as to the docker group (with the install script: sudo usermod -aG docker bield), then restart Bield.';
 	}
 	if (error.includes('no socket at')) {
 		return 'Docker isn’t installed or isn’t running there. Start it, or skip this if you don’t use Docker.';

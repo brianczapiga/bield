@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -63,7 +65,8 @@ func (h *handler) deviceEditor(w http.ResponseWriter, r *http.Request) {
 	ed, installed := eds.Editor(accessID)
 	if installed {
 		out.State, out.Version, out.Port = EditorStateInstalled, ed.Version, ed.Port
-		out.URL, out.Secure = ed.URL, strings.HasPrefix(ed.URL, "https://")
+		out.URL = h.editorURL(r, ed)
+		out.Secure = strings.HasPrefix(out.URL, "https://")
 		if ed.ListenErr != nil {
 			out.ListenError = ed.ListenErr.Error()
 		}
@@ -233,6 +236,27 @@ func (j *editorJobs) forget(accessID string) {
 	}
 }
 
+// Keep code-server on a separate origin, but use the session cookie's
+// hostname. A proxy must forward each editor port with its Host intact.
+func (h *handler) editorURL(r *http.Request, ed editor.Editor) string {
+	if ed.URL == "" || callerOf(r).session == nil {
+		return ed.URL
+	}
+	return h.editorOrigin(r, ed.Port)
+}
+
+func (h *handler) editorOrigin(r *http.Request, port int) string {
+	public := h.publicURL(r.Context())
+	if public == nil {
+		return ""
+	}
+	host := net.JoinHostPort(public.Hostname(), strconv.Itoa(port))
+	if publicHost(public, host) {
+		return ""
+	}
+	return "https://" + host
+}
+
 // startEditor answers POST /api/devices/{id}/editor/start, which starts
 // code-server on the device unless it runs, and says where to open it.
 // Opening it is logged when the browser connects.
@@ -246,7 +270,7 @@ func (h *handler) startEditor(w http.ResponseWriter, r *http.Request) {
 	case !installed:
 		h.editorError(w, r, editor.ErrNotInstalled)
 		return
-	case ed.URL == "":
+	case h.editorURL(r, ed) == "":
 		msg := "Bield can't serve this device's editor yet"
 		if ed.ListenErr != nil {
 			msg += ": " + ed.ListenErr.Error()
@@ -260,7 +284,7 @@ func (h *handler) startEditor(w http.ResponseWriter, r *http.Request) {
 		h.editorError(w, r, err)
 		return
 	}
-	h.writeJSON(w, r, http.StatusOK, EditorOpen{URL: ed.URL})
+	h.writeJSON(w, r, http.StatusOK, EditorOpen{URL: h.editorURL(r, ed)})
 }
 
 // stopEditor answers POST /api/devices/{id}/editor/stop, which stops

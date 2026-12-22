@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -14,13 +15,19 @@ import (
 // in web/vite.config.ts.
 const fallbackPage = "200.html"
 
+// embedPath is the one page of the app that other sites can show in a frame,
+// if an admin allows them to. A browser checks that only when a page loads,
+// and the app changes pages without loading one, so nothing on this page may
+// link to the rest of the app inside the frame.
+const embedPath = "/embed/map"
+
 const noUIMessage = "This Bield binary was built without its web UI. Build one with `make build`, " +
 	"or run `make dev` and open the Vite dev server.\n"
 
 // uiHandler serves the built web app from fsys. Paths that name a file get that
 // file; any other path gets the SPA fallback page, so client-side routes survive
-// a reload.
-func uiHandler(fsys fs.FS) http.Handler {
+// a reload. frameOrigins returns the sites that may frame embedPath.
+func uiHandler(fsys fs.FS, frameOrigins func(context.Context) []string) http.Handler {
 	if fsys == nil {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, noUIMessage, http.StatusNotFound)
@@ -58,7 +65,13 @@ func uiHandler(fsys fs.FS) http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
-		csp.apply(w, r)
+		// The app decides which page to show from the address as the browser
+		// has it, so only that exact spelling counts, not one that decodes to it.
+		if r.URL.EscapedPath() == embedPath {
+			csp.applyEmbed(w, r, frameOrigins(r.Context()))
+		} else {
+			csp.apply(w, r)
+		}
 		http.ServeFileFS(w, r, fsys, fallbackPage)
 	})
 }
@@ -77,6 +90,8 @@ func devUIProxy(target *url.URL, log *slog.Logger) http.Handler {
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			// SetURL also sets the Host header to Vite's, which Vite checks.
 			pr.SetURL(target)
+			pr.Out.Header.Del("Cookie")
+			pr.Out.Header.Del("Authorization")
 		},
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug),
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {

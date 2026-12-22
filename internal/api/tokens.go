@@ -64,7 +64,18 @@ func (h *handler) newToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	secret, t, err := h.opts.Store.NewToken(r.Context(), body.Name, role, callerOf(r).login(), now, now.AddDate(0, 0, days))
+	c := callerOf(r)
+	expires := now.AddDate(0, 0, days)
+	var (
+		secret string
+		t      store.APIToken
+		err    error
+	)
+	if c.session != nil {
+		secret, t, err = h.opts.Store.NewOIDCToken(r.Context(), body.Name, role, c.login(), c.actorName(), now, expires)
+	} else {
+		secret, t, err = h.opts.Store.NewToken(r.Context(), body.Name, role, c.login(), now, expires)
+	}
 	switch {
 	case errors.Is(err, store.ErrTokenName):
 		h.writeJSON(w, r, http.StatusConflict, ErrorBody{
@@ -112,7 +123,7 @@ func (h *handler) revokeToken(w http.ResponseWriter, r *http.Request) {
 // apiToken returns t as the API shows it.
 func (h *handler) apiToken(r *http.Request, t store.APIToken) APIToken {
 	out := APIToken{
-		ID: t.ID, Name: t.Name, Hint: t.Hint, Role: RoleViewer, CreatedBy: t.CreatedBy,
+		ID: t.ID, Name: t.Name, Hint: t.Hint, Role: RoleViewer, CreatedBy: t.CreatedBy, FixedRole: t.FixedRole, MakerName: t.MakerName,
 		CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, Expired: t.Expired(time.Now()),
 	}
 	if t.Role == store.Admin {
@@ -123,7 +134,7 @@ func (h *handler) apiToken(r *http.Request, t store.APIToken) APIToken {
 		out.RevokedAt, out.RevokedBy = &at, t.RevokedBy
 	}
 	if !out.Expired && !t.Revoked() {
-		if l, _ := h.tokenLevel(r.Context(), t); l >= viewers {
+		if l, _, _ := h.tokenLevel(r.Context(), t); l >= viewers {
 			out.ActsAs = (caller{level: l}).role()
 		}
 	}

@@ -712,3 +712,13 @@ func TestDue(t *testing.T) {
 	// The most severe go first, and the info alert is below the channel's.
 	wantLines(t, "due", got, "opened B", "opened A")
 }
+
+func TestOIDCAlertURL(t *testing.T) {
+	t.Parallel()
+	var s settings.Settings
+	s.General.PublicURL = "https://other.example.org"
+	d := Dispatcher{opts: Options{OIDCPublicURL: "https://ui.example.org", AppURL: "http://native"}}
+	if got := d.baseURL(s); got != d.opts.OIDCPublicURL {
+		t.Fatal(got)
+	}
+}

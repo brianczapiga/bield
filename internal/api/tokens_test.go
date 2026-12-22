@@ -243,6 +243,12 @@ func TestTokens_use(t *testing.T) {
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "only a person") {
 		t.Errorf("PATCH the Public URL with the admin token = %d %s, want 403", rec.Code, rec.Body)
 	}
+	for _, origins := range []string{`["https://evil.example"]`, `[]`} {
+		rec = withToken(t, h, http.MethodPatch, "/api/settings", serverIP, admin, `{"general": {"frameOrigins": `+origins+`}}`)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "only a person") {
+			t.Errorf("PATCH the frame origins to %s with the admin token = %d %s, want 403", origins, rec.Code, rec.Body)
+		}
+	}
 	rec = withToken(t, h, http.MethodPatch, "/api/settings", serverIP, admin, `{"general": {"name": "Lab"}}`)
 	if rec.Code != http.StatusOK {
 		t.Errorf("PATCH the name with the admin token = %d %s, want 200", rec.Code, rec.Body)

@@ -81,9 +81,9 @@ func (m *psMachine) print(t *testing.T) (inferenceReport, string) {
 
 // loop runs agent.ps1 as its service does, with a heartbeat every second or so and a round of
 // finding at most every second, until the test ends.
-func (m *psMachine) loop(t *testing.T, url string) {
+func (m *psMachine) loop(t *testing.T, url string, extra ...string) {
 	t.Helper()
-	cmd := powerShellCmd(t.Context(), m.pwsh, true, m.env(t, "SERVER_URL="+url, "SECRET=not-a-real-secret", "INTERVAL=1", "INFERENCE_INTERVAL=1"))
+	cmd := powerShellCmd(t.Context(), m.pwsh, true, m.env(t, append(extra, "SERVER_URL="+url, "SECRET=not-a-real-secret", "INTERVAL=1", "INFERENCE_INTERVAL=1")...))
 	var mu sync.Mutex
 	var stderr strings.Builder
 	cmd.Stderr = writerFunc(func(b []byte) (int, error) {

@@ -4,6 +4,7 @@
 	sees it, with how to use it.
 -->
 <script lang="ts">
+	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { makeToken } from '#lib/api/client.js';
@@ -106,7 +107,7 @@
 	title={made ? `Copy the token ${made.token.name}` : 'Make an API token'}
 	description={made
 		? "Bield keeps only a hash of it, so this is the only time it's shown. If you lose it, revoke it and make another."
-		: 'For a script, a CI job or an AI agent on a tagged machine, which Tailscale has no person for.'}
+		: "For a script, a CI job or an AI agent on a tagged machine, which Tailscale has no person for, or an OpenAI client of Bield's /v1."}
 >
 	{#if made}
 		<div class="space-y-4">
@@ -167,7 +168,12 @@
 					/>
 				</Field>
 			</div>
-			<Field label="Role" hint="The most it can do. It never does more than you can.">
+			<Field
+				label="Role"
+				hint={page.data.me?.auth_method === 'oidc'
+					? 'This token keeps its role even if you sign out or lose access. Any admin can revoke it.'
+					: 'The most it can do. It never does more than you can.'}
+			>
 				<Select bind:value={role}>
 					{#each roles as r (r)}
 						<option value={r}>{roleLabel(r)}</option>
