@@ -68,7 +68,36 @@ func (f TLSFiles) source(host string, log *slog.Logger) (func(*tls.ClientHelloIn
 	}, nil
 }
 
-func (f TLSFiles) wrap(ln net.Listener, host string, port int, log *slog.Logger) (net.Listener, string, error) {
+// A node shares one renewal check and last good pair across the dashboard
+// and its editor ports. The node's name is known only after it connects.
+type fileSource struct {
+	files TLSFiles
+	mu    sync.Mutex
+	host  string
+	get   func(*tls.ClientHelloInfo) (*tls.Certificate, error)
+}
+
+func newFileSource(files TLSFiles) *fileSource {
+	if files == (TLSFiles{}) {
+		return nil
+	}
+	return &fileSource{files: files}
+}
+
+func (f *fileSource) source(host string, log *slog.Logger) (func(*tls.ClientHelloInfo) (*tls.Certificate, error), error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.get == nil || f.host != host {
+		get, err := f.files.source(host, log)
+		if err != nil {
+			return nil, err
+		}
+		f.host, f.get = host, get
+	}
+	return f.get, nil
+}
+
+func (f *fileSource) wrap(ln net.Listener, host string, port int, log *slog.Logger) (net.Listener, string, error) {
 	get, err := f.source(host, log)
 	if err != nil {
 		return nil, "", errors.Join(err, ln.Close())

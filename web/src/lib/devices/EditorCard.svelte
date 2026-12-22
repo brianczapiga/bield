@@ -301,7 +301,7 @@
 					'amber',
 					'Bield is served over plain HTTP here, so the browser turns off parts of VS Code, such as webviews and the clipboard. ' +
 						(live.snapshot?.hub.controlUrl
-							? "This tailnet's control server gives no HTTPS certificates, as Headscale doesn't."
+							? "This control server doesn't issue HTTPS certificates. Set BIELD_TLS_CERT_FILE and BIELD_TLS_KEY_FILE to use your own certificate."
 							: 'Turn on HTTPS in your tailnet to get them.')
 				)}
 			{/if}

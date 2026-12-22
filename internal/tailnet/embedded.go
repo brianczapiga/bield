@@ -29,7 +29,7 @@ import (
 // after Bield, not the machine.
 type Embedded struct {
 	localAPI
-	files TLSFiles
+	files *fileSource
 	srv   *tsnet.Server
 	log   *slog.Logger
 
@@ -79,7 +79,7 @@ func NewEmbedded(opts EmbeddedOptions) (*Embedded, error) {
 	if err != nil {
 		return nil, errors.Join(err, srv.Close())
 	}
-	return &Embedded{lc: lc, files: opts.TLS, srv: srv, log: log}, nil
+	return &Embedded{lc: lc, files: newFileSource(opts.TLS), srv: srv, log: log}, nil
 }
 
 // Status is localAPI.Status, plus marking the peer that is this machine.
@@ -131,7 +131,7 @@ func (e *Embedded) Listen(ctx context.Context) (net.Listener, string, error) {
 	}
 	domain, ok := certDomain(st)
 	getCert := e.lc.GetCertificate
-	if e.files != (TLSFiles{}) {
+	if e.files != nil {
 		domain = hostForURL(st)
 		getCert, err = e.files.source(domain, e.log)
 		if err != nil {
@@ -161,7 +161,7 @@ func (e *Embedded) Listen(ctx context.Context) (net.Listener, string, error) {
 	e.mu.Unlock()
 	go func() { _ = redirect.Serve(plain) }()
 
-	if e.files == (TLSFiles{}) {
+	if e.files == nil {
 		// Get the certificate now, so the first visitor doesn't wait for it.
 		go func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), certTimeout)
@@ -184,7 +184,7 @@ func (e *Embedded) ListenPort(ctx context.Context, port int) (net.Listener, stri
 	if err != nil {
 		return nil, "", err
 	}
-	if e.files != (TLSFiles{}) {
+	if e.files != nil {
 		return e.files.wrap(ln, hostForURL(st), port, e.log)
 	}
 	if domain, ok := certDomain(st); ok {

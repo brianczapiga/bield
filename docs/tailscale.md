@@ -37,16 +37,22 @@ Turn on MagicDNS and HTTPS certificates in the [DNS settings](https://login.tail
 
 Set both environment variables before running Bield.
 
-```sh
-export BIELD_TLS_CERT_FILE=/run/bield/tls.crt
-export BIELD_TLS_KEY_FILE=/run/bield/tls.key
+```dotenv
+BIELD_TLS_CERT_FILE=/run/bield/tls.crt
+BIELD_TLS_KEY_FILE=/run/bield/tls.key
 ```
 
-Use a PEM certificate chain with the leaf first and a matching unencrypted PEM key. The certificate must cover the node's full MagicDNS name, or the tailnet IP Bield uses when MagicDNS is off. Clients must trust the issuer. Mount the files read-only and restrict access to the private key.
+Use a PEM certificate chain with the leaf first and a matching unencrypted PEM key. The certificate must cover the node's full MagicDNS name, or the tailnet IP Bield uses when MagicDNS is off. Both browsers and machines running the agent must trust the issuer. Restrict access to the private key.
+
+- **Docker Compose** — Put the two lines above in the `.env` file beside `compose.yaml` or `compose.host.yaml`. Put `tls.crt` and `tls.key` in `/etc/bield/tls/` on the host and uncomment the read-only mount in the Compose file. The container runs as UID 65532, which must be able to read both files. Recreate the container with `docker compose up -d` (add `-f compose.host.yaml` before `up` for host mode).
+- **Install script** — Set both paths in `/etc/bield/bield.env` using the actual paths on the machine. Make both files readable by the `bield` user and restart the service.
+- **Command line** — Export both variables in the shell that starts Bield.
 
 The files take precedence over automatic certificates. Embedded mode serves HTTPS on port 443 and redirects port 80. Host mode keeps the configured port. Editor ports also use the certificate. The local setup page is unchanged. Demo mode does not accept these settings.
 
-Bield refuses to start serving if the files are missing, invalid, expired or for another name. Each listener checks for replacements on new TLS handshakes at most once a minute. If renewal fails, Bield logs a warning and keeps using the previous certificate until it expires. It never falls back to HTTP when certificate files are configured.
+**Existing agents** that enrolled over HTTP stop reporting when you switch to HTTPS. On each machine, change `SERVER_URL` in the [agent settings](configuration.md#the-agent) to the new HTTPS address and restart the agent, or enroll it again. Keep the configured port in the URL in host mode. The agent does not follow the HTTP redirect in embedded mode.
+
+Bield refuses to start serving if the files are missing, invalid, expired or for another name. The dashboard and editor ports share one certificate. Bield checks for replacements on new TLS handshakes at most once a minute. If renewal fails, Bield logs a warning and keeps using the previous certificate until it expires. It never falls back to HTTP when certificate files are configured.
 
 ### Tailnet policy
 

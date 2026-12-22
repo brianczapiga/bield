@@ -20,7 +20,7 @@ import (
 // a TUN device (the default) rather than userspace networking.
 type Host struct {
 	localAPI
-	files TLSFiles
+	files *fileSource
 	port  int
 	log   *slog.Logger
 
@@ -56,7 +56,7 @@ func NewHost(ctx context.Context, opts HostOptions) (*Host, error) {
 	if _, err := lc.StatusWithoutPeers(ctx); err != nil {
 		return nil, fmt.Errorf("connect to Tailscale on this machine: %w", err)
 	}
-	return &Host{lc: lc, files: opts.TLS, port: opts.Port, log: log}, nil
+	return &Host{lc: lc, files: newFileSource(opts.TLS), port: opts.Port, log: log}, nil
 }
 
 // Connectivity runs the netcheck over the machine's own routes, unless
@@ -103,7 +103,7 @@ func (h *Host) Listen(ctx context.Context) (net.Listener, string, error) {
 	}
 
 	url := appURL("http", hostForURL(st), h.port)
-	if h.files != (TLSFiles{}) {
+	if h.files != nil {
 		ln, url, err = h.files.wrap(ln, hostForURL(st), h.port, h.log)
 		if err != nil {
 			return nil, "", err
@@ -148,7 +148,7 @@ func (h *Host) ListenPort(ctx context.Context, port int) (net.Listener, string, 
 	if err != nil {
 		return nil, "", err
 	}
-	if h.files != (TLSFiles{}) {
+	if h.files != nil {
 		return h.files.wrap(ln, hostForURL(st), port, h.log)
 	}
 	h.mu.Lock()

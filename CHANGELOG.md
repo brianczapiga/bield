@@ -7,8 +7,8 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 ### Added
 
 - Agent 1.7.0 finds the model runners on a machine, such as Ollama, vLLM and llama.cpp's server, with their models, and on Linux the systemd units of runners that are stopped, while finding them is turned on. It reports them to Bield at most every minute, with no process arguments, keys or model files. With finding off, or with an older Bield, it asks no port anything and sends what 1.6.0 did.
-- You can supply a certificate and key to serve HTTPS directly on Bield's tailnet name, including on Headscale.
 - The Windows agent finds model runners too, the same way, and `agent.ps1 -InferencePrint` shows what it would send. It has no stopped runners or Docker container names, and it has only run on made-up runners in CI.
+- Set `BIELD_TLS_CERT_FILE` and `BIELD_TLS_KEY_FILE` to serve HTTPS with your own certificate on Bield's tailnet name, including on Headscale ([#235](https://github.com/manasseh-fikadu/bield/issues/235)).
 - **Check for updates** in Settings, General, looks for a newer release right away, for admins, instead of waiting for the next check. Bield asks GitHub at most once a minute however often it's clicked, and not at all with **Check for new releases** off. `POST /api/update-check` does the same.
 
 ### Changed

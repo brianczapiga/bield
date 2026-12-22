@@ -131,7 +131,7 @@ func TestHostTLSFiles(t *testing.T) {
 		var d net.Dialer
 		return d.DialContext(ctx, "tcp", srv.Listener.Addr().String())
 	}}
-	h := &Host{lc: lc, files: files}
+	h := &Host{lc: lc, files: newFileSource(files)}
 	defer func() { _ = h.Close() }()
 	for _, tc := range []struct {
 		name   string
@@ -141,6 +141,13 @@ func TestHostTLSFiles(t *testing.T) {
 		{"editor", func(ctx context.Context) (net.Listener, string, error) { return h.ListenPort(ctx, 0) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// A new editor must use the dashboard's last good pair even
+			// when the key is being replaced.
+			if tc.name == "editor" {
+				if err := os.WriteFile(files.KeyFile, []byte("partial"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			l, url, err := tc.listen(ctx)
 			if err != nil {
 				t.Fatal(err)

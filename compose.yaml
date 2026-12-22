@@ -18,9 +18,14 @@ services:
       BIELD_ADMINS: ${BIELD_ADMINS:-}
       BIELD_HOSTNAME: ${BIELD_HOSTNAME:-bield}
       BIELD_CONTROL_URL: ${BIELD_CONTROL_URL:-}
+      BIELD_TLS_CERT_FILE: ${BIELD_TLS_CERT_FILE:-}
+      BIELD_TLS_KEY_FILE: ${BIELD_TLS_KEY_FILE:-}
     volumes:
       # Bield's database, and its Tailscale node and SSH key.
       - bield-data:/data
+      # For your own certificate, set both TLS paths in .env and uncomment
+      # this mount. See docs/tailscale.md#use-your-own-certificate.
+      # - /etc/bield/tls:/run/bield:ro
       # Uncomment to manage this machine's containers from Bield. This isn't
       # read-only in effect, whatever the :ro says: whoever can use the Docker
       # API can start a container that owns this machine, and Bield's admins can
