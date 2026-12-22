@@ -27,6 +27,9 @@ func TestServe_ui(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(body, "_app/immutable/") {
 		t.Errorf("GET /devices on the tailnet = %d, want 200 and the app's page:\n%s", code, body)
 	}
+	if !strings.Contains(body, `name="apple-mobile-web-app-title" content="Bield"`) {
+		t.Error("missing Home Screen title in the app's HTML")
+	}
 	if !strings.Contains(body, `rel="apple-touch-icon" href="/apple-touch-icon.png"`) {
 		t.Error("missing Apple touch icon in the app's HTML")
 	}
