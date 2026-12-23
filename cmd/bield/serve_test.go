@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/manasseh-fikadu/bield/internal/api"
@@ -634,4 +635,26 @@ func TestMCPRoutes(t *testing.T) {
 			t.Errorf("bad discovery document: %s", w.Body.String())
 		}
 	}
+	// Throttling must run before authentication and leave discovery available.
+	synctest.Test(t, func(t *testing.T) {
+		request := func(path string) int {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, base+path, nil)
+			r.RemoteAddr = "192.0.2.42:1234"
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			return w.Code
+		}
+		for range 20 {
+			if got := request("/mcp"); got != http.StatusUnauthorized {
+				t.Fatalf("challenge: got %d", got)
+			}
+		}
+		if got := request("/mcp"); got != http.StatusTooManyRequests {
+			t.Fatalf("burst: got %d", got)
+		}
+		if got := request(oidc.MCPMetadata); got != http.StatusOK {
+			t.Fatalf("discovery: got %d", got)
+		}
+	})
+
 }

@@ -139,6 +139,12 @@ with the registered client ID and `bield:read` scope. Check `whoami` before
 querying devices. Dashboard roles control admission. By default, even admins
 receive only viewer tools. Dashboard cookies and Bield API tokens cannot authenticate MCP. An MCP access token only works at `/mcp`.
 
+Bield allows a burst of 20 requests to `/mcp` per client IP, then five per
+second. A 429 response includes `Retry-After` in seconds. Discovery and
+dashboard sign-in use no MCP quota. Behind a proxy, configure
+`BIELD_OIDC_TRUSTED_PROXIES` and have the proxy overwrite `X-Forwarded-For`
+with one client IP. Otherwise all clients share the proxy's quota.
+
 ### Optional admin tools
 
 Set `BIELD_MCP_ALLOW_CHANGES=true` alongside `BIELD_MCP_ENABLED=true` to

@@ -75,10 +75,14 @@ func (h *handler) authRoutes(mux *http.ServeMux) {
 	}
 }
 
+func (h *handler) loginLimited(w http.ResponseWriter, r *http.Request) bool {
+	return h.tooMany(w, oidcClientRequest(r, h.opts.OIDCTrustedProxies), h.limits.login)
+}
+
 // Only a configured direct peer may supply one client IP. Require the
 // proxy to overwrite incoming X-Forwarded-For rather than trusting a chain.
-func (h *handler) loginLimited(w http.ResponseWriter, r *http.Request) bool {
-	if peer, err := netip.ParseAddrPort(r.RemoteAddr); err == nil && slices.Contains(h.opts.OIDCTrustedProxies, peer.Addr().Unmap()) {
+func oidcClientRequest(r *http.Request, trusted []netip.Addr) *http.Request {
+	if peer, err := netip.ParseAddrPort(r.RemoteAddr); err == nil && slices.Contains(trusted, peer.Addr().Unmap()) {
 		if values := r.Header.Values("X-Forwarded-For"); len(values) == 1 {
 			if ip, err := netip.ParseAddr(strings.TrimSpace(values[0])); err == nil && ip.Zone() == "" {
 				r = r.Clone(r.Context())
@@ -86,7 +90,7 @@ func (h *handler) loginLimited(w http.ResponseWriter, r *http.Request) bool {
 			}
 		}
 	}
-	return h.tooMany(w, r, h.limits.login)
+	return r
 }
 
 func oidcLevel(id oidc.Identity) level {

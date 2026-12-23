@@ -2,9 +2,12 @@ package api_test
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"net/netip"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/manasseh-fikadu/bield/internal/api"
@@ -83,4 +86,49 @@ func TestRateLimit_heartbeat(t *testing.T) {
 	if rec := sendBeat(t, h, phoneIP, enrolled(t, st, "phone"), laptopBeat); rec.Code == http.StatusTooManyRequests {
 		t.Errorf("another machine's heartbeat was refused because the laptop's were")
 	}
+}
+
+// An over-limit request must never reach token verification, even if it
+// arrives on a new connection or changes its forwarding header.
+func TestMCPRateLimit(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const proxy = "192.0.2.1"
+		verified := 0
+		h := api.LimitMCP(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			verified++
+			w.WriteHeader(http.StatusUnauthorized)
+		}), []netip.Addr{netip.MustParseAddr(proxy)})
+		check := func(peer string, want int, forwarded ...string) {
+			t.Helper()
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://dashboard.test/mcp", nil)
+			r.RemoteAddr = peer
+			r.Header.Set("Authorization", "Bearer test")
+			for _, ip := range forwarded {
+				r.Header.Add("X-Forwarded-For", ip)
+			}
+			w := httptest.NewRecorder()
+			before := verified
+			h.ServeHTTP(w, r)
+			if w.Code != want {
+				t.Fatalf("peer %s forwarded %v: got %d, want %d", peer, forwarded, w.Code, want)
+			}
+			if want == http.StatusTooManyRequests && (verified != before || w.Header().Get("Retry-After") != "1") {
+				t.Fatal("limited request reached verification or lacked retry time")
+			}
+		}
+		for range 20 {
+			check("192.0.2.2:1000", 401)
+			check(proxy+":443", 401, "192.0.2.3")
+			check(proxy+":443", 401)
+		}
+		check("192.0.2.2:2000", 429, "192.0.2.4")
+		check(proxy+":443", 429, "192.0.2.3")
+		check(proxy+":443", 429, "192.0.2.4, 192.0.2.5")
+		check(proxy+":443", 429, "192.0.2.4", "192.0.2.5")
+		check(proxy+":443", 401, "192.0.2.4")
+		time.Sleep(200 * time.Millisecond)
+		check("192.0.2.2:2000", 401)
+		check("192.0.2.2:2000", 429)
+	})
 }

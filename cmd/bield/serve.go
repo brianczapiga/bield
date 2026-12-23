@@ -662,9 +662,12 @@ func withMCP(dashboard http.Handler, cfg config.Config, provider *oidc.Service) 
 		}
 	}
 	remote := provider.ProtectMCP(viewer, admin)
+	limited := api.LimitMCP(remote, cfg.OIDC.TrustedProxies)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case oidc.MCPPath, oidc.MCPMetadata, "/.well-known/oauth-protected-resource":
+		case oidc.MCPPath:
+			limited.ServeHTTP(w, r)
+		case oidc.MCPMetadata, "/.well-known/oauth-protected-resource":
 			remote.ServeHTTP(w, r)
 		default:
 			dashboard.ServeHTTP(w, r)

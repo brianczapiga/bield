@@ -4,6 +4,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"sync"
 	"time"
@@ -120,4 +121,20 @@ func (h *handler) tooMany(w http.ResponseWriter, r *http.Request, l *limiter) bo
 	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 	h.deny(w, r, http.StatusTooManyRequests, "too many requests from this machine; wait a moment")
 	return true
+}
+
+// LimitMCP bounds token verification and issuer key lookups per client IP.
+// Give MCP its own bucket so a burst of tool calls cannot lock out login.
+func LimitMCP(next http.Handler, trusted []netip.Addr) http.Handler {
+	l := newLimiter(5, 20)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		client := oidcClientRequest(r, trusted)
+		if ok, wait := l.allow(limitKey(caller{}, client.RemoteAddr), time.Now()); !ok {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
+			http.Error(w, "Too many MCP requests", http.StatusTooManyRequests)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
