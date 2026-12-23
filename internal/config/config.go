@@ -59,7 +59,8 @@ const (
 
 // Config holds the hub's settings.
 type Config struct {
-	OIDC OIDC
+	OIDC                        OIDC
+	MCPEnabled, MCPAllowChanges bool
 	// Tailscale is how Bield joins the tailnet: Embedded or Host.
 	Tailscale string
 	// Hostname is the embedded node's name on the tailnet.
@@ -197,6 +198,20 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 	cfg.OIDC, err = parseOIDC(getenv)
 	if err != nil {
 		return Config{}, err
+	}
+	cfg.MCPEnabled, err = envBool(getenv, "BIELD_MCP_ENABLED")
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.MCPAllowChanges, err = envBool(getenv, "BIELD_MCP_ALLOW_CHANGES")
+	if err != nil {
+		return Config{}, err
+	}
+	if cfg.MCPAllowChanges && !cfg.MCPEnabled {
+		return Config{}, errors.New("BIELD_MCP_ALLOW_CHANGES requires BIELD_MCP_ENABLED")
+	}
+	if cfg.MCPEnabled && (cfg.OIDC.Mode != "oidc" || cfg.DevUI != "") {
+		return Config{}, errors.New("BIELD_MCP_ENABLED requires BIELD_AUTH_MODE=oidc and cannot use the development UI")
 	}
 	if cfg.Demo && cfg.OIDC.Mode != "" {
 		return Config{}, errors.New("demo mode cannot use OIDC")

@@ -4,7 +4,9 @@
 
 An agent that can run shell commands can already use [the command line](cli.md). Use MCP when you want the agent to have Bield's tools and no shell.
 
-The server runs next to the agent, over stdio. The agent's client starts it as a subprocess. It speaks MCP `2026-07-28`, the newest revision, and clients that only know an older one (back to `2024-11-05`) can still connect.
+By default the server runs next to the agent, over stdio. The agent's client starts it as a subprocess. It speaks MCP `2026-07-28`, the newest revision, and clients that only know an older one (back to `2024-11-05`) can still connect.
+
+For clients that connect to a URL, see [Streamable HTTP](#streamable-http).
 
 ## Set up
 
@@ -102,7 +104,7 @@ A failure is a tool error with the same JSON as a command's `--json` error, so t
 
 ## Who did it
 
-A change made through MCP is in the activity log with the person's login, and says it came from MCP: *Acknowledged: Disk 90% full on NAS, by alice@example.com with MCP*. The server says so in its `User-Agent`, `bield-mcp/<version>`. As with the command line, that only labels the line: who did it is Tailscale's answer.
+A change made through MCP is in the activity log with the person's login, and says it came from MCP: *Acknowledged: Disk 90% full on NAS, by alice@example.com with MCP*. The server says so in its `User-Agent`, `bield-mcp/<version>`. As with the command line, that only labels the line: stdio uses the CLI caller's identity. For Streamable HTTP, Bield records the OIDC caller.
 
 ## What has been run
 
@@ -114,4 +116,47 @@ A change made through MCP is in the activity log with the person's login, and sa
 ## What it doesn't do
 
 - **Running a command on a device.** That's a decision that needs its own approval step and its own record.
-- **A remote MCP endpoint** served by Bield over HTTP. `bield mcp` runs next to the agent.
+
+## Streamable HTTP
+
+Set `BIELD_MCP_ENABLED=true` with [OIDC](configuration.md#openid-connect) and `BIELD_AUTH_MODE=oidc` to expose Streamable HTTP
+at `/mcp`. The default is off. The stdio setup above still works independently.
+Use the HTTPS public URL for discovery and the resource identifier, for example
+`https://dashboard.example.org/mcp`.
+
+Use the HTTPS dashboard URL with the original Host header. If a proxy terminates TLS, protect its connection to Bield and forward `/mcp`, the discovery path and the Authorization header.
+
+Register a separate public OAuth client for each MCP client with an exact
+loopback callback, authorization code flow and S256 PKCE. Assign the optional
+`bield:read` scope with an access-token audience mapper for the full resource URL.
+Configure any group claims used for dashboard authorization on those clients too.
+Bield expects RS256 JWT access tokens with a `typ` claim of `Bearer` (as in Keycloak),
+subject and expiry. The client handles refresh and must send a token on every request.
+
+An anonymous request returns a 401 challenge pointing to
+`/.well-known/oauth-protected-resource/mcp`. Discover the issuer there and sign in
+with the registered client ID and `bield:read` scope. Check `whoami` before
+querying devices. Dashboard roles control admission. By default, even admins
+receive only viewer tools. Dashboard cookies and Bield API tokens cannot authenticate MCP. An MCP access token only works at `/mcp`.
+
+### Optional admin tools
+
+Set `BIELD_MCP_ALLOW_CHANGES=true` alongside `BIELD_MCP_ENABLED=true` to
+offer the same admin tools as `bield mcp --allow-changes`. Register
+`bield:write` as an optional scope for trusted clients only. Request both
+`bield:read` and `bield:write` when signing in. Reconnect after changing
+scopes so the client refreshes its tool list.
+
+Bield selects the tool list on each request. Only a mapped admin with both
+scopes gets admin tools when changes are enabled. A viewer stays a viewer
+regardless of scopes. An admin with only the read scope stays a viewer too.
+The API still checks each operation. Configure client-side confirmation for
+changes because MCP calls run without the CLI's interactive prompts.
+
+A tool call gets 30 seconds, or the time its command needs: 20 minutes for
+`editor install` and 6 for `desktop install` and `desktop remove`. It also ends
+when the client disconnects or the access token expires. A change that Bield has
+started, such as an install, can still finish after that, so check its result
+before repeating it. Give access tokens and proxies in front of Bield a
+long enough lifetime for the tools you use. While the identity provider's keys
+can't be fetched, Bield answers with a 503 instead of refusing the token.

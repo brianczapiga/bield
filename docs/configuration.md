@@ -71,6 +71,8 @@ Only members of `/operators` can sign in with this configuration. To give anothe
 | `BIELD_OIDC_GROUPS_CLAIM` | Top-level ID token claim. By default Bield reads `groups`, or `group` if absent. Accepts a string or an array of strings. |
 | `BIELD_OIDC_ADMIN_GROUPS`, `BIELD_OIDC_ADMIN_SUBJECTS` | JSON arrays of group names or subject IDs. Any match grants admin. |
 | `BIELD_OIDC_VIEWER_GROUPS`, `BIELD_OIDC_VIEWER_SUBJECTS` | JSON arrays. Any match grants viewer unless already an admin. If either list has entries, unmatched users are denied. Otherwise they get the default role. |
+| `BIELD_MCP_ENABLED` | Enable [Streamable HTTP](mcp.md#streamable-http) on `/mcp` in OIDC-only mode. Defaults to `false`. |
+| `BIELD_MCP_ALLOW_CHANGES` | Offer admin tools to admins with both `bield:read` and `bield:write`. Requires `BIELD_MCP_ENABLED`. Defaults to `false`. |
 
 Match group names exactly, including case and any leading slash. Subjects are the issuer's `sub` values. Email addresses and tailnet ownership never grant an OIDC role. Make sure the provider includes the configured groups in ID tokens at sign-in and renewal.
 

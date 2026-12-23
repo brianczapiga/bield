@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/manasseh-fikadu/bield/internal/api"
 	"github.com/manasseh-fikadu/bield/internal/config"
+	"github.com/manasseh-fikadu/bield/internal/oidc"
 	"github.com/manasseh-fikadu/bield/internal/tailnet"
 	"github.com/manasseh-fikadu/bield/internal/tailnet/tailnettest"
 )
@@ -589,5 +591,47 @@ func TestServe_demo(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(cfg.DataDir, "bield.db")); err != nil {
 		t.Errorf("the demo didn't make its database: %v", err)
+	}
+}
+
+func TestMCPRoutes(t *testing.T) {
+	t.Parallel()
+	const base = "https://dashboard.test"
+	cfg := config.Config{OIDC: config.OIDC{PublicURL: base, Issuer: "https://issuer.test", TokenEncryptionKey: make([]byte, 32)}, MCPEnabled: true}
+	// Discovery metadata and the challenge must work before the provider is ready.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	provider, err := oidc.New(ctx, cfg.OIDC, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dashboard := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	h, err := withMCP(dashboard, cfg, provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		url    string
+		status int
+	}{
+		{base + "/mcp", 401},
+		{base + "/.well-known/oauth-protected-resource", 200},
+		{base + "/.well-known/oauth-protected-resource/mcp", 200},
+		{"https://other.test/mcp", 404},
+		{"https://other.test/.well-known/oauth-protected-resource", 404},
+		{base + "/%6dcp", 404},
+		{base + "/api/me", 204},
+		{base + "/auth/oidc/callback", 204},
+		{base + "/", 204},
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.url, nil)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Errorf("%s: got %d, want %d", tc.url, w.Code, tc.status)
+		}
+		if tc.status == http.StatusOK && !strings.Contains(w.Body.String(), base+"/mcp") {
+			t.Errorf("bad discovery document: %s", w.Body.String())
+		}
 	}
 }

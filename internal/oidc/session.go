@@ -53,8 +53,7 @@ func (s *Service) update(ctx context.Context, g *grant, tok *oauth2.Token) error
 			return ErrLoginRequired
 		}
 		id, err := s.verifier.Verify(ctx, jwt)
-		// go-oidc renders remote key errors without preserving the cause.
-		if err != nil && strings.HasPrefix(err.Error(), "failed to verify signature: fetching keys ") {
+		if keysUnavailable(err) {
 			return ErrTemporary
 		}
 		if err != nil || id.Issuer != s.cfg.Issuer || id.Subject == "" {
@@ -76,6 +75,13 @@ func (s *Service) update(ctx context.Context, g *grant, tok *oauth2.Token) error
 	g.Refresh = tok.RefreshToken
 	g.AccessExpiry = tok.Expiry
 	return nil
+}
+
+// keysUnavailable reports whether a token couldn't be checked because the
+// provider's signing keys couldn't be fetched, which says nothing about the
+// token. go-oidc renders remote key errors without preserving the cause.
+func keysUnavailable(err error) bool {
+	return err != nil && strings.HasPrefix(err.Error(), "failed to verify signature: fetching keys ")
 }
 
 // The subject is authenticated inside the encrypted record. Associated data
@@ -105,6 +111,12 @@ func (s *Service) revoke(ctx context.Context, key string, reason error) error {
 
 // Authenticate looks up the session identified by the browser cookie.
 func (s *Service) Authenticate(r *http.Request) (Identity, error) {
+	if id, ok := r.Context().Value(mcpIdentityKey{}).(Identity); ok {
+		if (r.Method != http.MethodGet && id.Role != "admin") || !time.Now().Before(id.Expires) {
+			return Identity{}, ErrDenied
+		}
+		return id, nil
+	}
 	c, err := r.Cookie(SessionCookie)
 	if err != nil || c.Value == "" {
 		return Identity{}, ErrLoginRequired

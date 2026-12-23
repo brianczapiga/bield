@@ -23,6 +23,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/alerts"
 	"github.com/manasseh-fikadu/bield/internal/api"
 	"github.com/manasseh-fikadu/bield/internal/checks"
+	"github.com/manasseh-fikadu/bield/internal/cli"
 	"github.com/manasseh-fikadu/bield/internal/config"
 	"github.com/manasseh-fikadu/bield/internal/demo"
 	"github.com/manasseh-fikadu/bield/internal/desktop"
@@ -412,7 +413,7 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	wg.Go(func() { notifier.Run(ctx) })
 	wg.Go(func() { remote.Run(ctx) })
 	stopping := make(chan struct{})
-	app := srvs.start(api.New(api.Options{
+	handler := api.New(api.Options{
 		AuthMode:           cmp.Or(cfg.OIDC.Mode, "tailscale"),
 		OIDC:               provider,
 		OIDCPublicURL:      cfg.OIDC.PublicURL,
@@ -447,7 +448,14 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		AppURL:    res.url,
 		Stopping:  stopping,
 		Logger:    logger,
-	}), res.ln)
+	})
+	if cfg.MCPEnabled {
+		handler, err = withMCP(handler, cfg, provider)
+		if err != nil {
+			return errors.Join(err, srvs.stop(ctx))
+		}
+	}
+	app := srvs.start(handler, res.ln)
 	// Shutdown waits for every response to finish, and live streams don't
 	// until they're told to.
 	app.RegisterOnShutdown(func() { close(stopping) })
@@ -637,4 +645,29 @@ func (s *servers) stop(ctx context.Context) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// withMCP mounts the transport on the dashboard listener. Tool calls go
+// through the original API handler, never back through the MCP endpoint.
+func withMCP(dashboard http.Handler, cfg config.Config, provider *oidc.Service) (http.Handler, error) {
+	viewer, err := cli.MCPHTTP(buildVersion(), cfg.OIDC.PublicURL, dashboard, false)
+	if err != nil {
+		return nil, err
+	}
+	var admin http.Handler
+	if cfg.MCPAllowChanges {
+		admin, err = cli.MCPHTTP(buildVersion(), cfg.OIDC.PublicURL, dashboard, true)
+		if err != nil {
+			return nil, err
+		}
+	}
+	remote := provider.ProtectMCP(viewer, admin)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case oidc.MCPPath, oidc.MCPMetadata, "/.well-known/oauth-protected-resource":
+			remote.ServeHTTP(w, r)
+		default:
+			dashboard.ServeHTTP(w, r)
+		}
+	}), nil
 }

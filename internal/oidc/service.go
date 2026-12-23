@@ -55,17 +55,17 @@ type transaction struct {
 }
 
 type Service struct {
-	cfg      config.OIDC
-	store    Sessions
-	oauth    oauth2.Config
-	verifier *oidc.IDTokenVerifier
-	client   *http.Client
-	aead     cipher.AEAD
-	now      func() time.Time
-	mu       sync.Mutex
-	ready    chan struct{}
-	pending  map[string]transaction
-	locks    [256]sync.Mutex
+	cfg                   config.OIDC
+	store                 Sessions
+	oauth                 oauth2.Config
+	verifier, mcpVerifier *oidc.IDTokenVerifier
+	client                *http.Client
+	aead                  cipher.AEAD
+	now                   func() time.Time
+	mu                    sync.Mutex
+	ready                 chan struct{}
+	pending               map[string]transaction
+	locks                 [256]sync.Mutex
 }
 
 func New(ctx context.Context, cfg config.OIDC, store Sessions) (*Service, error) {
@@ -149,6 +149,7 @@ func (s *Service) configure(ctx context.Context) error {
 	}
 	s.oauth = oauth2.Config{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, RedirectURL: cfg.PublicURL + "/auth/oidc/callback", Endpoint: endpoint, Scopes: scopes}
 	s.verifier = p.VerifierContext(ctx, &oidc.Config{ClientID: cfg.ClientID})
+	s.mcpVerifier = p.VerifierContext(ctx, &oidc.Config{ClientID: cfg.PublicURL + MCPPath, SupportedSigningAlgs: []string{"RS256"}})
 	return nil
 }
 

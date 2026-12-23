@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/manasseh-fikadu/bield/internal/oidc"
+	"github.com/manasseh-fikadu/bield/internal/origin"
 	"github.com/manasseh-fikadu/bield/internal/store"
 	"github.com/manasseh-fikadu/bield/internal/tailnet"
 )
@@ -426,39 +427,18 @@ func (h *handler) publicURL(ctx context.Context) *url.URL {
 	return u
 }
 
-// canonicalHost writes hostport so that two spellings of one address are
-// equal: in lower case, without a trailing dot or brackets, and without the
-// port that scheme uses anyway.
-func canonicalHost(scheme, hostport string) string {
-	host, port, err := net.SplitHostPort(hostport)
-	if err != nil {
-		host, port = hostport, ""
-	}
-	host = strings.ToLower(strings.Trim(strings.TrimSuffix(host, "."), "[]"))
-	if port == "" || port == map[string]string{"http": "80", "https": "443"}[scheme] {
-		return host
-	}
-	return net.JoinHostPort(host, port)
-}
-
 // publicHost reports whether hostport is the host, and the port, of the Public
 // URL. It takes no other name, so a page that rebinds its own domain to
 // Bield's address still gets a 421.
 func publicHost(public *url.URL, hostport string) bool {
-	return public != nil && hostport != "" &&
-		canonicalHost(public.Scheme, hostport) == canonicalHost(public.Scheme, public.Host)
+	return origin.SameHost(public, hostport)
 }
 
-// publicOrigin reports whether origin is the Public URL's origin: the page a
+// publicOrigin reports whether an Origin header is the Public URL's origin: the page a
 // proxy serves, which browsers say it is even if the proxy hands Bield its
 // own name as the Host.
-func publicOrigin(public *url.URL, origin string) bool {
-	if public == nil {
-		return false
-	}
-	o, err := url.Parse(origin)
-	return err == nil && o.User == nil && o.Path == "" && o.Scheme == public.Scheme &&
-		canonicalHost(o.Scheme, o.Host) == canonicalHost(public.Scheme, public.Host)
+func publicOrigin(public *url.URL, header string) bool {
+	return origin.Same(public, header)
 }
 
 func safeMethod(method string) bool {

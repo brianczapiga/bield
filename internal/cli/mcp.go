@@ -40,14 +40,7 @@ func mcpCommands() []*Command {
 
 func runMCP(c *Call) error {
 	s := &mcpServer{ctx: c.Ctx, env: c.Env, global: c.global}
-	server := mcp.NewServer(&mcp.Implementation{Name: "bield", Version: c.Env.Version}, &mcp.ServerOptions{Instructions: mcpInstructions})
-	for _, t := range mcpTools(c.Bool("allow-changes")) {
-		server.AddTool(t.def, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			// An error from here would be a protocol error, which a client
-			// doesn't show the model. So every failure is a result.
-			return s.call(ctx, t, req.Params.Arguments), nil
-		})
-	}
+	server := s.server(c.Bool("allow-changes"), mcpInstructions)
 	in, ok := c.Env.Stdin.(io.ReadCloser)
 	if !ok {
 		in = io.NopCloser(c.Env.Stdin)
@@ -57,6 +50,18 @@ func runMCP(c *Call) error {
 		return nil
 	}
 	return err
+}
+
+func (s *mcpServer) server(allowChanges bool, instructions string) *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{Name: "bield", Version: s.env.Version}, &mcp.ServerOptions{Instructions: instructions})
+	for _, t := range mcpTools(allowChanges) {
+		server.AddTool(t.def, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			// An error from here would be a protocol error, which a client
+			// doesn't show the model. So every failure is a result.
+			return s.call(ctx, t, req.Params.Arguments), nil
+		})
+	}
+	return server
 }
 
 type nopWriteCloser struct{ io.Writer }
@@ -285,9 +290,20 @@ func (s *mcpServer) call(ctx context.Context, t mcpTool, raw json.RawMessage) *m
 	if err != nil {
 		return toolFailure(err)
 	}
+	// The SDK cuts a tool's context off from its HTTP request. Use the
+	// request's own, which carries the caller and ends when they disconnect or
+	// their token expires. The API finishes the changes that it must by itself.
+	request, remote := ctx.Value(mcpRequestKey{}).(context.Context)
+	if remote {
+		ctx = request
+	}
 	if s.global.timeout > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, s.global.timeout)
+		timeout := s.global.timeout
+		if remote {
+			timeout = max(timeout, t.cmd.Wait)
+		}
+		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
 	var out cappedBuffer
@@ -302,6 +318,9 @@ func (s *mcpServer) call(ctx context.Context, t mcpTool, raw json.RawMessage) *m
 		return toolFailure(err)
 	}
 	if err := t.cmd.Run(call); err != nil {
+		if remote && errors.Is(err, context.DeadlineExceeded) {
+			return toolFailure(errRemoteTimeout)
+		}
 		return toolFailure(cl.Explain(ctx, err))
 	}
 	if !utf8.Valid(out.b.Bytes()) {
@@ -321,6 +340,8 @@ func toolFailure(err error) *mcp.CallToolResult {
 }
 
 var errToolResultTooBig = fmt.Errorf("the answer is over %d MiB, which is too long for a tool; ask for less, such as with a smaller limit or range", maxToolResult>>20)
+
+var errRemoteTimeout = errors.New("timed out, or the access token expired, before Bield answered; if this was a change, check whether it was made before trying again")
 
 // cappedBuffer holds a tool's output, and fails once there is too much.
 type cappedBuffer struct{ b bytes.Buffer }

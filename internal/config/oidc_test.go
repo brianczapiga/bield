@@ -30,6 +30,28 @@ func TestOIDCConfig(t *testing.T) {
 	if cfg.OIDC.DefaultRole != "deny" || cfg.OIDC.Role("abc", nil) != "" {
 		t.Fatal("an unconfigured OIDC user should be denied")
 	}
+	if cfg.MCPEnabled || cfg.MCPAllowChanges {
+		t.Fatal("MCP must default off")
+	}
+	env["BIELD_MCP_ALLOW_CHANGES"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("changes require MCP")
+	}
+	env["BIELD_MCP_ENABLED"] = "true"
+	env["BIELD_AUTH_MODE"] = "both"
+	if _, err := parse(); err == nil {
+		t.Fatal("MCP requires OIDC-only mode")
+	}
+	env["BIELD_AUTH_MODE"] = "oidc"
+	if enabled, err := parse(); err != nil || !enabled.MCPAllowChanges {
+		t.Fatalf("MCP admin config: %v", err)
+	}
+	delete(env, "BIELD_MCP_ALLOW_CHANGES")
+	if viewer, err := parse(); err != nil || viewer.MCPAllowChanges || !viewer.MCPEnabled {
+		t.Fatalf("MCP viewer config: %v", err)
+	}
+	delete(env, "BIELD_MCP_ENABLED")
+
 	env["BIELD_OIDC_ADMIN_GROUPS"] = `["/operators"]`
 	for _, tc := range []struct{ role, want string }{
 		{"", ""}, {"deny", ""}, {"viewer", "viewer"}, {"admin", "admin"},
