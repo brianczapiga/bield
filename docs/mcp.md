@@ -130,8 +130,18 @@ Register a separate public OAuth client for each MCP client with an exact
 loopback callback, authorization code flow and S256 PKCE. Assign the optional
 `bield:read` scope with an access-token audience mapper for the full resource URL.
 Configure any group claims used for dashboard authorization on those clients too.
-Bield expects RS256 JWT access tokens with a `typ` claim of `Bearer` (as in Keycloak),
-subject and expiry. The client handles refresh and must send a token on every request.
+
+Some providers assign a different subject (`sub`) to the same person for each
+OAuth client. In that case, a dashboard subject mapping won't match the MCP
+client's subject, and the activity log will show a different login. Check
+`whoami` for each client. Use a shared group claim or map each subject
+explicitly. Unmatched users follow the configured role rules.
+
+Bield expects an RS256-signed JWT access token with a subject and expiry.
+It accepts the [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068#section-2.1)
+`typ` header (`at+jwt` or `application/at+jwt`) or Keycloak's `typ` payload
+claim (`Bearer`). ID tokens are rejected. The client handles refresh and
+must send an access token on every request.
 
 An anonymous request returns a 401 challenge pointing to
 `/.well-known/oauth-protected-resource/mcp`. Discover the issuer there and sign in

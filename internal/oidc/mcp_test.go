@@ -45,6 +45,47 @@ func TestMCPAccess(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}), nil)
 	for _, tc := range []struct {
+		name, header, claim string
+		want                int
+	}{
+		{"Keycloak", "JWT", "Bearer", 204},
+		{"RFC 9068", "at+jwt", "", 204},
+		{"full media type", "application/at+jwt", "", 204},
+		{"media type case", "at+JWT", "", 204},
+		{"generic JWT", "JWT", "", 401},
+		{"missing type", "", "", 401},
+		{"ID token with access header", "at+jwt", "ID", 401},
+		{"ID token header", "id+jwt", "Bearer", 401},
+		{"access type in payload only", "JWT", "at+jwt", 401},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := &jose.SignerOptions{}
+			if tc.header != "" {
+				opts.WithType(jose.ContentType(tc.header))
+			}
+			typed, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			claims := map[string]any{"iss": issuer, "aud": origin + MCPPath, "sub": "ada", "exp": time.Now().Add(time.Hour).Unix(), "scope": mcpScope}
+			if tc.claim != "" {
+				claims["typ"] = tc.claim
+			}
+			token, err := jwt.Signed(typed).Claims(claims).Serialize()
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, origin+MCPPath, nil)
+			r.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("got %d, want %d", w.Code, tc.want)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
 		name, field string
 		value       any
 		want        int

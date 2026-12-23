@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/go-jose/go-jose/v4"
 
 	"github.com/manasseh-fikadu/bield/internal/origin"
 )
@@ -80,7 +81,7 @@ func (s *Service) ProtectMCP(viewer, admin http.Handler) http.Handler {
 			return
 		}
 		var claims map[string]any
-		if err != nil || access.Subject == "" || access.Claims(&claims) != nil || claims["typ"] != "Bearer" {
+		if err != nil || access.Subject == "" || access.Claims(&claims) != nil || !mcpAccessTokenType(token, claims) {
 			w.Header().Set("WWW-Authenticate", challenge+`, error="invalid_token"`)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -109,6 +110,31 @@ func (s *Service) ProtectMCP(viewer, admin http.Handler) http.Handler {
 		defer stop()
 		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, mcpIdentityKey{}, id)))
 	})
+}
+
+// mcpAccessTokenType runs only after verification. The OIDC verifier
+// returns the claims but doesn't expose the protected JOSE header.
+// Reject conflicting types even when one would pass on its own.
+func mcpAccessTokenType(token string, claims map[string]any) bool {
+	signed, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{jose.RS256})
+	if err != nil || len(signed.Signatures) != 1 {
+		return false
+	}
+	header, present := signed.Signatures[0].Protected.ExtraHeaders[jose.HeaderType]
+	typ, ok := header.(string)
+	if present && !ok {
+		return false
+	}
+	claim, hasClaim := claims["typ"]
+	if hasClaim && claim != "Bearer" {
+		return false
+	}
+	// RFC 9068 sections 2.1 and 4 allow the full and abbreviated media type.
+	if strings.EqualFold(typ, "at+jwt") || strings.EqualFold(typ, "application/at+jwt") {
+		return true
+	}
+	// Keycloak uses a Bearer payload claim with a generic JWT header.
+	return hasClaim && (!present || strings.EqualFold(typ, "JWT") || strings.EqualFold(typ, "application/jwt"))
 }
 
 // verifyMCP checks an access token. Only this, which can wait for the
