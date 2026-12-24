@@ -26,6 +26,11 @@ export const kinds: KindInfo[] = [
 	},
 	{ value: 'discord', label: 'Discord', description: "A channel's webhook." },
 	{ value: 'slack', label: 'Slack', description: 'An incoming webhook.' },
+	{
+		value: 'pushover',
+		label: 'Pushover',
+		description: 'Push notifications to a user or delivery group.'
+	},
 	{ value: 'telegram', label: 'Telegram', description: 'A message from a bot you made.' },
 	{ value: 'email', label: 'Email', description: 'Mail through your SMTP server.' },
 	{
@@ -75,7 +80,7 @@ export const securityOptions = [
 ];
 
 /** The secret fields a channel can have, as the API names them. */
-export type SecretField = 'url' | 'token' | 'password';
+export type SecretField = 'url' | 'token' | 'userKey' | 'password';
 
 /** A channel's form. Every kind uses some of the fields. */
 export interface ChannelDraft {
@@ -98,6 +103,7 @@ export interface ChannelDraft {
 	/** The secrets typed in. Empty keeps the saved one, if there is one. */
 	url: string;
 	token: string;
+	userKey: string;
 	password: string;
 	/** The saved secrets to take away. */
 	cleared: Record<SecretField, boolean>;
@@ -122,8 +128,9 @@ export function newDraft(kind: ChannelKind): ChannelDraft {
 		to: '',
 		url: '',
 		token: '',
+		userKey: '',
 		password: '',
-		cleared: { url: false, token: false, password: false }
+		cleared: { url: false, token: false, userKey: false, password: false }
 	};
 }
 
@@ -193,6 +200,7 @@ export function inputOf(d: ChannelDraft): ChannelInput {
 			to: email ? recipients(d.to) : undefined,
 			url: secret('url'),
 			token: secret('token'),
+			userKey: secret('userKey'),
 			password: secret('password')
 		}
 	};
@@ -225,6 +233,10 @@ export function channelProblem(d: ChannelDraft, saved: NotificationChannel | nul
 				return 'The address must be a web address, such as https://example.com/hook.';
 			}
 			return hasSecret(d, saved, 'url') ? '' : "Enter the webhook's address.";
+		case 'pushover':
+			if (!hasSecret(d, saved, 'token')) return 'Enter the application token.';
+			if (!hasSecret(d, saved, 'userKey')) return 'Enter the user or group key.';
+			return '';
 		case 'telegram':
 			if (!hasSecret(d, saved, 'token')) {
 				return "Paste the bot's token.";

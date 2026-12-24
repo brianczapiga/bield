@@ -4,6 +4,7 @@
 	around it.
 -->
 <script lang="ts">
+	import Bell from '@lucide/svelte/icons/bell';
 	import Mail from '@lucide/svelte/icons/mail';
 	import Webhook from '@lucide/svelte/icons/webhook';
 	import type { ClassValue } from 'svelte/elements';
@@ -24,6 +25,8 @@
 	<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class={className}>
 		<path d={path} />
 	</svg>
+{:else if kind === 'pushover'}
+	<Bell class={className} strokeWidth={1.75} />
 {:else if kind === 'email'}
 	<Mail class={className} strokeWidth={1.75} />
 {:else}

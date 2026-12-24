@@ -396,6 +396,7 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	notifier := notify.NewDispatcher(notify.Options{
 		Store:         st,
 		Open:          engine.Open,
+		Tailnet:       poller.Snapshot,
 		Settings:      prefs,
 		AppURL:        res.url,
 		OIDCPublicURL: cfg.OIDC.PublicURL,

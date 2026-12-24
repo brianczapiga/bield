@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/manasseh-fikadu/bield/internal/files"
@@ -141,6 +142,37 @@ func TestRemote_Move_conflicts(t *testing.T) {
 	res, err = r.Move(t.Context(), []string{filepath.Join(m.home, "missing"), ok}, dest, files.ConflictFail)
 	if err != nil || res.Done != 1 || len(res.Failed) != 1 || res.Failed[0].Path != filepath.Join(m.home, "missing") {
 		t.Errorf("a missing one among two = %+v, %v, want one done and one failed", res, err)
+	}
+}
+
+// SFTP can't rename to another file system, and mv follows a link to a folder.
+func TestRemote_Move_acrossFileSystems(t *testing.T) {
+	t.Parallel()
+	m := newMachine(t, "sh")
+	dest, err := os.MkdirTemp("/dev/shm", "bield-") //nolint:usetesting // t.TempDir is on the same file system as the home
+	if err != nil {
+		t.Skip("no second file system")
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dest) })
+	src := m.write(t, "name", "moved")
+	if err := os.Rename(src, filepath.Join(dest, "probe")); !errors.Is(err, syscall.EXDEV) {
+		t.Skipf("the test folders are on one file system: %v", err)
+	}
+	folder, link := filepath.Join(dest, "folder"), filepath.Join(dest, "name")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(folder, link); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := m.open(t).Move(t.Context(), []string{src}, dest, files.ConflictOverwrite); err != nil || res.Done != 1 {
+		t.Fatalf("Move(over a link to a folder) = %+v, %v", res, err)
+	}
+	if fi, err := os.Lstat(link); err != nil || !fi.Mode().IsRegular() {
+		t.Errorf("the link wasn't replaced: %v, %v", fi, err)
+	}
+	if left, err := os.ReadDir(folder); err != nil || len(left) != 0 {
+		t.Errorf("the folder behind the link has %v, %v", left, err)
 	}
 }
 
@@ -320,6 +352,49 @@ func TestRemote_Delete_protected(t *testing.T) {
 	res, err := r.Delete(t.Context(), []string{"/etc", ok})
 	if err != nil || res.Done != 1 || len(res.Failed) != 1 || res.Failed[0].Path != "/etc" {
 		t.Errorf("Delete(/etc and a file) = %+v, %v", res, err)
+	}
+}
+
+// A link to / doesn't get around the guard. The machine has no shell, so
+// nothing but SFTP could touch the system's folders.
+func TestRemote_protected_throughLink(t *testing.T) {
+	t.Parallel()
+	m := newMachine(t, "")
+	r := m.open(t)
+	if err := os.Symlink("/", filepath.Join(m.home, "rootlink")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("rootlink", filepath.Join(m.home, "again")); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(m.home, "again")
+	for _, name := range []string{"bin", "etc", "tmp"} {
+		if fi, err := os.Lstat("/" + name); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		if _, err := r.Delete(t.Context(), []string{filepath.Join(dest, name)}); status(err) != 400 || !strings.Contains(err.Error(), "the system depends on it") {
+			t.Errorf("Delete(%q through a link to /) = %v, want a refusal", name, err)
+		}
+		if _, err := r.Move(t.Context(), []string{m.write(t, name, "")}, dest, files.ConflictOverwrite); status(err) != 400 || !strings.Contains(err.Error(), "the system depends on it") {
+			t.Errorf("Move(replacing %q through a link to /) = %v, want a refusal", name, err)
+		}
+	}
+}
+
+// Nor does a link on the way to a folder.
+func TestRemote_home_throughLink(t *testing.T) {
+	t.Parallel()
+	m := newMachine(t, "")
+	r := m.open(t)
+	if err := os.Symlink(filepath.Dir(m.home), filepath.Join(m.home, "up")); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(m.home, "up", filepath.Base(m.home))
+	if _, err := r.Delete(t.Context(), []string{p}); status(err) != 400 || !strings.Contains(err.Error(), "the system depends on it") {
+		t.Errorf("Delete(%q) = %v, want a refusal", p, err)
+	}
+	if _, err := r.Rename(p, "renamed"); status(err) != 400 || !strings.Contains(err.Error(), "the system depends on it") {
+		t.Errorf("Rename(%q) = %v, want a refusal", p, err)
 	}
 }
 

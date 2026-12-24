@@ -3840,6 +3840,10 @@ export const ChannelKindDiscord = "discord";
  */
 export const ChannelKindSlack = "slack";
 /**
+ * ChannelKindPushover sends a push notification to a user or group.
+ */
+export const ChannelKindPushover = "pushover";
+/**
  * ChannelKindTelegram sends a message from a Telegram bot.
  */
 export const ChannelKindTelegram = "telegram";
@@ -3854,7 +3858,7 @@ export const ChannelKindWebhook = "webhook";
 /**
  * The kinds of NotificationChannel.
  */
-export type ChannelKind = typeof ChannelKindNtfy | typeof ChannelKindDiscord | typeof ChannelKindSlack | typeof ChannelKindTelegram | typeof ChannelKindEmail | typeof ChannelKindWebhook;
+export type ChannelKind = typeof ChannelKindNtfy | typeof ChannelKindDiscord | typeof ChannelKindSlack | typeof ChannelKindPushover | typeof ChannelKindTelegram | typeof ChannelKindEmail | typeof ChannelKindWebhook;
 /**
  * NotificationChannels is the response to GET /api/notifications/channels.
  * Only admins can see them.
@@ -3882,7 +3886,7 @@ export interface NotificationChannel {
   onResolve: boolean;
   config: ChannelConfig;
   /**
-   * Secrets are the secret fields that have a value: "url", "token" or
+   * Secrets are the secret fields that have a value: "url", "token", "userKey" or
    * "password". Bield never sends their values.
    */
   secrets: string[];
@@ -3976,10 +3980,15 @@ export interface ChannelConfigInput extends ChannelConfig {
    */
   url?: string;
   /**
-   * Token is an ntfy access token, a Telegram bot's token, or the bearer
+   * Token is an ntfy access token, a Pushover application token,
+   * a Telegram bot's token, or the bearer
    * token that a generic webhook is sent.
    */
   token?: string;
+  /**
+   * UserKey is a Pushover user or group key.
+   */
+  userKey?: string;
   /**
    * Password signs in to the mail server or the ntfy server.
    */

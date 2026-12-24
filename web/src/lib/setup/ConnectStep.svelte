@@ -56,7 +56,7 @@
 			{@render row(
 				BellRing,
 				'Get told when something breaks',
-				'Send alerts to ntfy, Discord, Slack, Telegram, email or a webhook, so you hear about a problem without opening Bield.'
+				'Send alerts to ntfy, Discord, Slack, Pushover, Telegram, email or a webhook, so you hear about a problem without opening Bield.'
 			)}
 			<a href="{resolve('/settings')}?tab=notifications" class={buttonClass('secondary', 'sm')}>
 				Add a channel

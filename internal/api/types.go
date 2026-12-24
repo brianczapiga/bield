@@ -2701,6 +2701,8 @@ const (
 	ChannelKindDiscord ChannelKind = "discord"
 	// ChannelKindSlack posts to a Slack channel through an incoming webhook.
 	ChannelKindSlack ChannelKind = "slack"
+	// ChannelKindPushover sends a push notification to a user or group.
+	ChannelKindPushover ChannelKind = "pushover"
 	// ChannelKindTelegram sends a message from a Telegram bot.
 	ChannelKindTelegram ChannelKind = "telegram"
 	// ChannelKindEmail sends mail through an SMTP server.
@@ -2728,7 +2730,7 @@ type NotificationChannel struct {
 	// OnResolve is whether it also hears when an alert resolves.
 	OnResolve bool          `json:"onResolve"`
 	Config    ChannelConfig `json:"config"`
-	// Secrets are the secret fields that have a value: "url", "token" or
+	// Secrets are the secret fields that have a value: "url", "token", "userKey" or
 	// "password". Bield never sends their values.
 	Secrets []string `json:"secrets"`
 	// Summary says where the channel sends, without a secret, such as
@@ -2791,9 +2793,12 @@ type ChannelConfigInput struct {
 	ChannelConfig `tstype:",extends"`
 	// URL is the webhook's address, for Discord, Slack and generic webhooks.
 	URL *string `json:"url,omitempty"`
-	// Token is an ntfy access token, a Telegram bot's token, or the bearer
+	// Token is an ntfy access token, a Pushover application token,
+	// a Telegram bot's token, or the bearer
 	// token that a generic webhook is sent.
 	Token *string `json:"token,omitempty"`
+	// UserKey is a Pushover user or group key.
+	UserKey *string `json:"userKey,omitempty"`
 	// Password signs in to the mail server or the ntfy server.
 	Password *string `json:"password,omitempty"`
 }
