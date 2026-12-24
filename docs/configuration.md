@@ -255,7 +255,7 @@ To include native counters and gauges in Prometheus, also configure [Prometheus]
 
 All views share the configured metrics listener and access policy. The last two require passthrough. Native `tailscaled_*` samples keep their names and labels, with `bield_node_id` and `bield_node` added. Avoid collecting the same data directly and through Bield.
 
-A scrape reads cached data. Failed or offline peers lose their samples on the next collection. Unrefreshed samples expire after two intervals. A known peer without fresh samples returns 503 on its individual path. Unknown IDs return 404. Other peers remain available. With collection enabled, Bield reports `bield_tailscale_scrape_success` and, after a successful read, `bield_tailscale_last_success_timestamp_seconds` even when passthrough is off.
+A scrape reads cached data. Bield polls up to eight peers at a time and publishes each result as soon as it arrives. If a round runs long, Bield refreshes reporting peers first and keeps queued peers ahead of retries. Failed or offline peers lose their samples on the next collection. Unrefreshed samples expire after two intervals. A known peer without fresh samples returns 503 on its individual path. Unknown IDs return 404. Other peers remain available. With collection enabled, Bield reports `bield_tailscale_scrape_success` and, after a successful read, `bield_tailscale_last_success_timestamp_seconds` even when passthrough is off.
 
 ## The command line
 
