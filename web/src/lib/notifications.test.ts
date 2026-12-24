@@ -27,6 +27,15 @@ function channel(over: Partial<NotificationChannel> = {}): NotificationChannel {
 }
 
 describe('inputOf', () => {
+	test('keeps both Pushover secrets when editing and replaces only the supplied key', () => {
+		const saved = channel({ kind: 'pushover', config: {}, secrets: ['token', 'userKey'] });
+		const draft = draftOf(saved);
+		expect(channelProblem(draft, saved)).toBe('');
+		expect(inputOf(draft).config.userKey).toBeUndefined();
+		draft.userKey = 'replacement';
+		expect(inputOf(draft).config.userKey).toBe('replacement');
+		expect(inputOf(draft).config.token).toBeUndefined();
+	});
 	test('leaves out the secrets that were left empty, so the hub keeps them', () => {
 		const saved = channel({ kind: 'webhook', config: {}, secrets: ['url', 'token'] });
 		const d = draftOf(saved);
@@ -115,6 +124,9 @@ describe('channelProblem', () => {
 		expect(make('slack', {})).toContain('webhook');
 		expect(make('webhook', { url: 'ftp://x' })).toContain('web address');
 		expect(make('webhook', { url: 'https://example.com/h' })).toBe('');
+		expect(make('pushover', {})).toContain('token');
+		expect(make('pushover', { token: 't' })).toContain('key');
+		expect(make('pushover', { token: 't', userKey: 'k' })).toBe('');
 		expect(make('telegram', {})).toContain('token');
 		expect(make('telegram', { token: 't' })).toContain('chat');
 		expect(make('telegram', { token: 't', chatId: '-100' })).toBe('');

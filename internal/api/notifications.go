@@ -81,10 +81,12 @@ func channelOf(in ChannelInput, old *notify.Channel) notify.Channel {
 		To: in.Config.To,
 	}
 	if old != nil {
+		cfg.UserKey = old.Config.UserKey
 		cfg.URL, cfg.Token, cfg.Password = old.Config.URL, old.Config.Token, old.Config.Password
 	}
 	set(&cfg.URL, in.Config.URL)
 	set(&cfg.Token, in.Config.Token)
+	set(&cfg.UserKey, in.Config.UserKey)
 	set(&cfg.Password, in.Config.Password)
 	c := notify.Channel{
 		Name: strings.TrimSpace(in.Name), Kind: kind, Enabled: in.Enabled, MinSeverity: string(in.MinSeverity),

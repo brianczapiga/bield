@@ -399,3 +399,32 @@ func TestEventKindNotification(t *testing.T) {
 		t.Errorf("EventKindNotification = %q, but notify adds events of kind %q", api.EventKindNotification, notify.EventKind)
 	}
 }
+
+func TestChannelsPushover(t *testing.T) {
+	t.Parallel()
+	h, st, _ := notifyHandler(t)
+	token, key := strings.Repeat("a", 30), strings.Repeat("b", 30)
+	const base = "/api/notifications/channels"
+	const prefix = `{"kind":"pushover","name":"Phone","minSeverity":"critical","config":`
+	c := addChannel(t, h, prefix+`{"token":" `+token+` ","userKey":"`+key+`"}}`)
+	if !slices.Equal(c.Secrets, []string{"token", "userKey"}) || c.Summary != "Pushover" {
+		t.Fatal("missing saved Pushover credentials")
+	}
+	path := base + "/" + strconv.FormatInt(c.ID, 10)
+	rec := send(t, h, http.MethodPut, path, laptopIP, prefix+`{}}`)
+	if rec.Code != 200 {
+		t.Fatal(rec.Code)
+	}
+	saved, err := notify.FromStore(mustChannel(t, st, c.ID))
+	if err != nil || saved.Config.Token != token || saved.Config.UserKey != key {
+		t.Fatal("edit lost a Pushover credential")
+	}
+	for _, response := range []string{rec.Body.String(), string(mustJSON(t, c)), serve(h, newRequest(t, http.MethodGet, base, laptopIP)).Body.String()} {
+		if strings.Contains(response, token) || strings.Contains(response, key) {
+			t.Fatal("channel response leaked a secret")
+		}
+	}
+	if rec := send(t, h, http.MethodPut, path, laptopIP, prefix+`{"userKey":""}}`); rec.Code != 400 {
+		t.Fatal(rec.Code)
+	}
+}

@@ -26,7 +26,7 @@ Start with the [README](../README.md) for what Bield is and a two-minute quickst
 | [Desktops in the browser](desktop.md) | A Linux machine's X11 screen through x11vnc over SSH: installing it, turning it on, limits, what listens where |
 | [The command line](cli.md) | `bield devices`, `bield alerts ack` and the rest, for people, scripts and AI agents |
 | [MCP server](mcp.md) | `bield mcp`: typed tools for Claude Code, Codex and Cursor, read-only by default |
-| [Notifications](notifications.md) | ntfy, Telegram, email, Discord, Slack and webhooks, and when they fire |
+| [Notifications](notifications.md) | ntfy, Pushover, Telegram, email, Discord, Slack and webhooks, and when they fire |
 | [Settings](settings.md) | Every setting on the Settings page, with defaults and limits |
 
 ## Run it

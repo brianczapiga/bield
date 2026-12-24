@@ -13,11 +13,12 @@ Add a channel, pick its kind and name it, then press **Send test** on its row. A
 | ntfy | A topic. A server address if it isn't `https://ntfy.sh`. | On ntfy.sh, anyone who knows a topic can read it, so pick one that's hard to guess. For a topic that needs a login, add an access token, or a username and password. Messages about a critical alert have ntfy's highest priority, and about a warning the next one down. Everything else, including resolved alerts and tests, has the default. |
 | Discord | A webhook URL | In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. |
 | Slack | An incoming webhook URL | From an Incoming Webhooks app in your workspace. |
+| Pushover | An application token and a user or group key | [Register an application](https://pushover.net/apps/build) for Bield and copy its API token. To show Bield's icon on notifications, upload the [Bield PNG](https://raw.githubusercontent.com/manasseh-fikadu/bield/main/web/static/apple-touch-icon.png) as the application icon in Pushover. Get your user key from the Pushover dashboard or use a delivery group key. Messages use normal priority and include a link to the alert when available. The title starts with 🔴 for critical alerts, 🟠 for warnings, 🔵 for information and 🟢 for resolved alerts. |
 | Telegram | A bot token and a chat ID | Message `@BotFather` to make a bot, then send your bot a message so it may reply. The chat ID is a number, or `@name` for a public channel. |
 | Email | An SMTP server, a from address, and up to 10 addresses to send to | The connection is STARTTLS (port 587), TLS (port 465) or none (port 25). Leave the port empty for the connection's usual one. Bield only signs in over a connection with no TLS if the mail server is on the same machine. |
 | Webhook | An address, and maybe a bearer token | Bield posts JSON to it. See [the webhook's JSON](#the-webhooks-json). |
 
-Webhook URLs, tokens and passwords are secrets. Bield keeps them in its database, which isn't encrypted, and never sends them back to the browser. When you edit a channel, a saved secret shows "Saved. Type to replace it.", and leaving the field alone keeps it. **Remove** clears an optional one. A [backup](upgrading.md#backing-up) includes them, so keep backups private. A channel's kind can't change. Add a new channel instead.
+Pushover keys, webhook URLs, tokens and passwords are secrets. Bield keeps them in its database, which isn't encrypted, and never sends them back to the browser. When you edit a channel, a saved secret shows "Saved. Type to replace it.", and leaving the field alone keeps it. **Remove** clears an optional one. A [backup](upgrading.md#backing-up) includes them, so keep backups private. A channel's kind can't change. Add a new channel instead.
 
 ## What a channel hears
 
@@ -44,7 +45,9 @@ Two settings under **When to notify** apply to every channel:
 - **Remind every N hours** repeats the message for an alert that's still open and not acknowledged. The time counts from the last message about it. It's 0, which sends no reminders, until you set it, and it can be up to 168 hours.
 - **Quiet hours** holds messages back from the **From** time until the **Until** time, which can be on the other side of midnight, such as 22:00 to 07:00. The **Time zone** is your browser's when you turn quiet hours on, and the one Bield's machine is in if you empty it. Bield sends what is still due when the hours end, and an alert that opens and resolves inside them says nothing. **Still send critical alerts** is on by default.
 
-If a message fails, Bield tries again after 30 seconds, then 2 minutes, then 10 minutes. After the fourth failure, it stops, writes one error line in the [activity log](pages.md#activity), and leaves the alert's next reminder as the next try. The log says why it failed, such as the status code the server answered, but never what was in the answer. **Send test** shows an admin the error, with some of what the server said.
+If Pushover rejects a message because of invalid credentials, invalid input or an exhausted monthly quota, Bield records the failure without retrying the same request. Pushover response bodies stay private because they can contain keys.
+
+For temporary delivery failures, Bield tries again after 30 seconds, then 2 minutes, then 10 minutes. After the fourth failure, it stops, writes one error line in the [activity log](pages.md#activity), and leaves the alert's next reminder as the next try. The log says why it failed, such as the status code the server answered, but never what was in the answer. **Send test** shows an admin the error, with some of what the server said.
 
 Messages and failures show up in the activity log for viewers too, with the channel's name and the alert's title. There are no secrets in them.
 

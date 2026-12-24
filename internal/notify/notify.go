@@ -35,6 +35,8 @@ const (
 	Discord Kind = "discord"
 	// Slack posts to a channel through an incoming webhook.
 	Slack Kind = "slack"
+	// Pushover sends push notifications to a user or group.
+	Pushover Kind = "pushover"
 	// Telegram sends a message from a bot.
 	Telegram Kind = "telegram"
 	// Email sends mail through an SMTP server.
@@ -44,7 +46,7 @@ const (
 )
 
 // Kinds lists the kinds of channel.
-var Kinds = []Kind{Ntfy, Discord, Slack, Telegram, Email, Webhook}
+var Kinds = []Kind{Ntfy, Discord, Slack, Pushover, Telegram, Email, Webhook}
 
 // Valid reports whether k is a kind of channel.
 func (k Kind) Valid() bool { return slices.Contains(Kinds, k) }
@@ -82,9 +84,12 @@ type Config struct {
 	// URL is the webhook's address: a secret for Discord, Slack and generic
 	// webhooks, since whoever has it can post.
 	URL string `json:"url,omitempty"`
-	// Token is a secret: an ntfy access token, a Telegram bot's token, or
+	// Token is a secret: an ntfy access token, a Pushover application token,
+	// a Telegram bot's token, or
 	// the bearer token that a generic webhook is sent.
 	Token string `json:"token,omitempty"`
+	// UserKey is a Pushover user or group key. It is a secret.
+	UserKey string `json:"userKey,omitempty"`
 	// ChatID is the Telegram chat to send to: a number, or @name for a
 	// public channel.
 	ChatID string `json:"chatId,omitempty"`
@@ -106,6 +111,7 @@ type Config struct {
 // The secret fields of a Config, by the name they have in the API.
 const (
 	SecretURL      = "url"
+	SecretUserKey  = "userKey"
 	SecretToken    = "token"
 	SecretPassword = "password"
 )
@@ -118,6 +124,8 @@ func Secrets(k Kind) []string {
 		return []string{SecretToken, SecretPassword}
 	case Discord, Slack:
 		return []string{SecretURL}
+	case Pushover:
+		return []string{SecretToken, SecretUserKey}
 	case Telegram:
 		return []string{SecretToken}
 	case Email:
@@ -134,6 +142,8 @@ func (c Config) HasSecret(name string) bool {
 	switch name {
 	case SecretURL:
 		return c.URL != ""
+	case SecretUserKey:
+		return c.UserKey != ""
 	case SecretToken:
 		return c.Token != ""
 	case SecretPassword:
@@ -198,10 +208,11 @@ func (c Channel) Check() error {
 }
 
 var (
-	ntfyTopic = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	botToken  = regexp.MustCompile(`^[0-9]{1,20}:[A-Za-z0-9_-]{20,100}$`)
-	chatID    = regexp.MustCompile(`^(-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$`)
-	hostName  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
+	pushoverKey = regexp.MustCompile("^[A-Za-z0-9]{30}$")
+	ntfyTopic   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	botToken    = regexp.MustCompile(`^[0-9]{1,20}:[A-Za-z0-9_-]{20,100}$`)
+	chatID      = regexp.MustCompile(`^(-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$`)
+	hostName    = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
 )
 
 // Check returns an error that says what's wrong with c, for a channel of kind
@@ -214,6 +225,14 @@ func (c Config) Check(k Kind) error {
 		return checkWebhook(c.URL, "Discord", "/api/webhooks/", "discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com")
 	case Slack:
 		return checkWebhook(c.URL, "Slack", "/services/", "hooks.slack.com", "hooks.slack-gov.com")
+	case Pushover:
+		if !pushoverKey.MatchString(c.Token) {
+			return errors.New("the Pushover application token must be 30 letters or digits")
+		}
+		if !pushoverKey.MatchString(c.UserKey) {
+			return errors.New("the Pushover user or group key must be 30 letters or digits")
+		}
+		return nil
 	case Telegram:
 		switch {
 		case !botToken.MatchString(c.Token):
@@ -376,6 +395,8 @@ func (c Config) Normalize(k Kind) Config {
 		out = Config{Server: t(c.Server), Topic: t(c.Topic), Token: t(c.Token), Username: t(c.Username), Password: c.Password}
 	case Discord, Slack:
 		out = Config{URL: t(c.URL)}
+	case Pushover:
+		out = Config{Token: t(c.Token), UserKey: t(c.UserKey)}
 	case Telegram:
 		out = Config{Token: t(c.Token), ChatID: t(c.ChatID)}
 	case Email:
@@ -408,6 +429,8 @@ func (c Channel) Summary() string {
 		return "Discord webhook"
 	case Slack:
 		return "Slack webhook"
+	case Pushover:
+		return "Pushover"
 	case Telegram:
 		return "Telegram chat " + cfg.ChatID
 	case Email:

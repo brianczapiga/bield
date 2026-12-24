@@ -13,6 +13,7 @@ func TestChannel_Check(t *testing.T) {
 		Ntfy:     {Topic: "bield-alerts"},
 		Discord:  {URL: "https://discord.com/api/webhooks/123/abc-DEF"},
 		Slack:    {URL: "https://hooks.slack.com/services/T000/B000/XXXX"},
+		Pushover: {Token: strings.Repeat("A", 30), UserKey: strings.Repeat("u", 30)},
 		Telegram: {Token: "123456789:AAH-abcdefghijklmnopqrstuvwxyz0123", ChatID: "-1001234567890"},
 		Email:    {Host: "smtp.example.com", From: "Bield <bield@example.com>", To: []string{"alice@example.com"}},
 		Webhook:  {URL: "https://example.com/hook"},
@@ -49,6 +50,9 @@ func TestChannel_Check(t *testing.T) {
 		{"discord with no token", Discord, with(Discord, func(c *Config) { c.URL = "https://discord.com/api/webhooks/" }), "Discord gave you"},
 		{"slack", Slack, ok[Slack], ""},
 		{"slack on another host", Slack, with(Slack, func(c *Config) { c.URL = "https://example.com/services/T/B/X" }), "Slack gave you"},
+		{"pushover", Pushover, ok[Pushover], ""},
+		{"pushover invalid token", Pushover, with(Pushover, func(c *Config) { c.Token = "invalid-token" }), "application token"},
+		{"pushover invalid recipient", Pushover, with(Pushover, func(c *Config) { c.UserKey = strings.Repeat("-", 30) }), "user or group key"},
 		{"telegram", Telegram, ok[Telegram], ""},
 		{"telegram to a channel", Telegram, with(Telegram, func(c *Config) { c.ChatID = "@bield_alerts" }), ""},
 		{"telegram with a short token", Telegram, with(Telegram, func(c *Config) { c.Token = "123:abc" }), "bot token"},
@@ -94,7 +98,7 @@ func TestChannel_Check(t *testing.T) {
 				// A webhook's address is a secret from its last element on.
 				_, key, _ := strings.Cut(strings.TrimPrefix(tt.cfg.URL, "https://"), "/")
 				key = key[strings.LastIndex(key, "/")+1:]
-				for _, secret := range []string{key, tt.cfg.Token, tt.cfg.Password} {
+				for _, secret := range []string{key, tt.cfg.UserKey, tt.cfg.Token, tt.cfg.Password} {
 					if len(secret) > 6 && strings.Contains(err.Error(), secret) {
 						t.Errorf("Check() error = %q, which has a secret in it", err)
 					}
@@ -160,6 +164,7 @@ func TestSecrets(t *testing.T) {
 		{Ntfy, []string{"token", "password"}},
 		{Discord, []string{"url"}},
 		{Slack, []string{"url"}},
+		{Pushover, []string{"token", "userKey"}},
 		{Telegram, []string{"token"}},
 		{Email, []string{"password"}},
 		{Webhook, []string{"url", "token"}},

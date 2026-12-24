@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path"
 	"regexp"
 	"strconv"
@@ -33,7 +34,11 @@ func init() {
 
 // guard refuses to touch p if the system depends on it, following links.
 func (r *Remote) guard(p, verb string) error {
-	resolved, err := r.sftp.RealPath(p)
+	resolve := r.resolveFolder
+	if r.sftp.Windows {
+		resolve = r.sftp.RealPath
+	}
+	resolved, err := resolve(p)
 	if err != nil {
 		resolved = p
 	}
@@ -41,12 +46,52 @@ func (r *Remote) guard(p, verb string) error {
 }
 
 // guardLink refuses to unlink p if the system depends on the name itself,
-// without following it. Some system folders are links: /bin, /lib and /sbin
-// to /usr on most Linux distributions, and /etc, /tmp and /var to /private
-// on macOS. Removing one of those takes the machine down as surely as
-// removing the folder.
+// following links in the folders above it but not p. Some system folders are
+// links: /bin, /lib and /sbin to /usr on most Linux distributions, and /etc,
+// /tmp and /var to /private on macOS. Removing one of those takes the machine
+// down as surely as removing the folder.
 func (r *Remote) guardLink(p, verb string) error {
-	return r.refuse(p, p, verb)
+	if r.sftp.Windows {
+		return r.refuse(p, p, verb)
+	}
+	dir, err := r.resolveFolder(path.Dir(p))
+	if err != nil {
+		return err
+	}
+	return r.refuse(p, path.Join(dir, path.Base(p)), verb)
+}
+
+// resolveFolder follows every link in p, which resolveLinks only does for
+// its last name.
+func (r *Remote) resolveFolder(p string) (string, error) {
+	resolved, links := "/", 0
+	for names := strings.Split(p, "/"); len(names) > 0; {
+		next := path.Join(resolved, names[0])
+		names = names[1:]
+		if next == resolved {
+			continue
+		}
+		fi, err := r.sftp.Lstat(next)
+		if err != nil {
+			return "", fsError(err, next)
+		}
+		if fi.Mode()&os.ModeSymlink == 0 {
+			resolved = next
+			continue
+		}
+		if links++; links > 40 {
+			return "", errorf(http.StatusBadRequest, "Too many links in a row to reach the folder at %s", p)
+		}
+		target, err := r.sftp.ReadLink(next)
+		if err != nil {
+			return "", fsError(err, next)
+		}
+		if path.IsAbs(target) {
+			resolved = "/"
+		}
+		names = append(strings.Split(target, "/"), names...)
+	}
+	return resolved, nil
 }
 
 // refuse is the check behind guard and guardLink: p, or what it resolves to,
@@ -315,7 +360,8 @@ func (r *Remote) Move(ctx context.Context, paths []string, dest string, conflict
 		args := []string{src, to}
 		script := `exec mv -- "$1" "$2"`
 		if replace {
-			script = `exec mv -f -- "$1" "$2"`
+			// mv would put the file in the folder that a link points to.
+			script = `if [ -L "$2" ]; then rm -f -- "$2" || exit; fi; exec mv -f -- "$1" "$2"`
 		}
 		return to, r.run(ctx, copyTimeout, "Move", script, args...)
 	})
