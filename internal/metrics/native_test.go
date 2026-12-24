@@ -8,6 +8,8 @@ import (
 	"time"
 
 	dto "github.com/prometheus/client_model/go"
+	"github.com/prometheus/common/expfmt"
+	"github.com/prometheus/common/model"
 
 	"github.com/manasseh-fikadu/bield/internal/config"
 	"github.com/manasseh-fikadu/bield/internal/metrics"
@@ -63,6 +65,15 @@ func TestPassthrough(t *testing.T) {
 			t.Errorf("%s read %d snapshots", tc.path, calls)
 		}
 		body := w.Body.String()
+		if w.Code == http.StatusOK {
+			if got := w.Header().Get("Content-Type"); got != string(expfmt.NewFormat(expfmt.TypeTextPlain)) {
+				t.Errorf("%s content type: %q", tc.path, got)
+			}
+			parser := expfmt.NewTextParser(model.LegacyValidation)
+			if _, err := parser.TextToMetricFamilies(strings.NewReader(body)); err != nil {
+				t.Errorf("%s invalid Prometheus text: %v", tc.path, err)
+			}
+		}
 		if w.Code != tc.code || strings.Contains(body, "bield_tailscale_scrape_success{") != tc.own ||
 			strings.Contains(body, `bield_node_id="alpha"} 42`) != tc.a || strings.Contains(body, `bield_node_id="beta"} 42`) != tc.b ||
 			strings.Count(body, "# TYPE tailscaled_inbound_bytes_total counter") > 1 {

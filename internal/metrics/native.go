@@ -1,13 +1,14 @@
 package metrics
 
 import (
+	"bufio"
 	"maps"
 	"net/http"
 	"slices"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	dto "github.com/prometheus/client_model/go"
+	"github.com/prometheus/common/expfmt"
 
 	"github.com/manasseh-fikadu/bield/internal/tsmetrics"
 )
@@ -35,9 +36,35 @@ func native(readings map[string]tsmetrics.Reading) prometheus.Gatherer {
 	})
 }
 
+// Serve the Prometheus text format on every view. Writing each family through
+// a bounded buffer avoids building a second copy of a fleet-wide scrape.
+func textHandler(g prometheus.Gatherer) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		families, err := g.Gather()
+		if err != nil {
+			http.Error(w, "could not gather metrics", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", string(expfmt.NewFormat(expfmt.TypeTextPlain)))
+		if r.Method == http.MethodHead {
+			return
+		}
+		out := bufio.NewWriter(w)
+		for _, f := range families {
+			if _, err := expfmt.MetricFamilyToText(out, f); err != nil {
+				// A partial scrape must not look successful.
+				panic(http.ErrAbortHandler)
+			}
+		}
+		if err := out.Flush(); err != nil {
+			panic(http.ErrAbortHandler)
+		}
+	})
+}
+
 func (s Sources) views(own prometheus.Gatherer, pass bool) http.Handler {
 	mux := http.NewServeMux()
-	handler := promhttp.HandlerFor(own, promhttp.HandlerOpts{})
+	handler := textHandler(own)
 	mux.Handle("GET /metrics/bield", handler)
 	if !pass || s.Clients == nil {
 		mux.Handle("GET /metrics", handler)
@@ -50,10 +77,10 @@ func (s Sources) views(own prometheus.Gatherer, pass bool) http.Handler {
 		current.Clients = func() map[string]tsmetrics.Reading { return readings }
 		registry := prometheus.NewRegistry()
 		registry.MustRegister(current)
-		promhttp.HandlerFor(prometheus.Gatherers{registry, native(readings)}, promhttp.HandlerOpts{}).ServeHTTP(w, r)
+		textHandler(prometheus.Gatherers{registry, native(readings)}).ServeHTTP(w, r)
 	})
 	mux.HandleFunc("GET /metrics/tailscale", func(w http.ResponseWriter, r *http.Request) {
-		promhttp.HandlerFor(native(s.Clients()), promhttp.HandlerOpts{}).ServeHTTP(w, r)
+		textHandler(native(s.Clients())).ServeHTTP(w, r)
 	})
 	mux.HandleFunc("GET /metrics/tailscale/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
@@ -66,7 +93,7 @@ func (s Sources) views(own prometheus.Gatherer, pass bool) http.Handler {
 			http.Error(w, "no fresh metrics", http.StatusServiceUnavailable)
 			return
 		}
-		promhttp.HandlerFor(native(map[string]tsmetrics.Reading{id: a}), promhttp.HandlerOpts{}).ServeHTTP(w, r)
+		textHandler(native(map[string]tsmetrics.Reading{id: a})).ServeHTTP(w, r)
 	})
 	return mux
 }
