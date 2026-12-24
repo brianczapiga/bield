@@ -393,6 +393,35 @@
 							↓{bytes(device.rxBytes)} ↑{bytes(device.txBytes)}
 						</DataRow>
 					{/if}
+					{#if device.clientMetrics}
+						{@const client = device.clientMetrics}
+						<DataRow flat label="Tailscale client">
+							{client.available ? 'reporting' : 'unavailable'}
+							{#if client.lastSuccess}
+								· {ago(client.lastSuccess, now)}
+							{/if}
+						</DataRow>
+						{#if client.warnings != null}
+							<DataRow flat label="Health warnings">{client.warnings}</DataRow>
+						{/if}
+						{#if client.drops != null}
+							<DataRow flat label="Packets dropped">{client.drops.toLocaleString()}</DataRow>
+						{/if}
+						{#each ['direct_ipv4', 'direct_ipv6', 'derp', 'peer_relay_ipv4', 'peer_relay_ipv6'] as path (path)}
+							{@const incoming = client.inbound?.[path]}
+							{@const outgoing = client.outbound?.[path]}
+							{#if incoming != null || outgoing != null}
+								<DataRow
+									flat
+									label={path === 'derp' ? 'DERP' : path.replaceAll('_', ' ').replace('ipv', 'IPv')}
+								>
+									↓{incoming == null ? '—' : bytes(incoming)} ↑{outgoing == null
+										? '—'
+										: bytes(outgoing)}
+								</DataRow>
+							{/if}
+						{/each}
+					{/if}
 					{#if device.exitNode}
 						<DataRow flat label="Exit node">Bield's traffic</DataRow>
 					{/if}

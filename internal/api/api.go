@@ -55,6 +55,10 @@ type Options struct {
 	// DevUI, if set, is a Vite dev server that UI routes are proxied to
 	// instead of serving UI.
 	DevUI *url.URL
+	// Metrics handles independently authenticated scrapes on the shared listener.
+	Metrics http.Handler
+	// ExternalMetrics allows the same scrape policy on the extra HTTP listener.
+	ExternalMetrics bool
 	// WhoIs asks Tailscale who is at a connection's remote address. Required.
 	WhoIs func(ctx context.Context, remoteAddr string) (*tailnet.Identity, error)
 	// Snapshot returns what Bield last learned about the tailnet, including

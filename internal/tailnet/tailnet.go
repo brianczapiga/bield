@@ -94,6 +94,8 @@ type Device struct {
 	DNSName string
 	OS      string
 	IPs     []netip.Addr
+	// PrimaryRoutes are the control plane’s current primary subnet assignments.
+	PrimaryRoutes []netip.Prefix
 	// Owner is the login name of the user who owns the node, or "" for a
 	// tagged node, which belongs to no user.
 	Owner string

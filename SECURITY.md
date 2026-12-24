@@ -55,6 +55,10 @@ Bield is a control plane for a tailnet: it logs in to your machines over SSH, so
 - **An admin has a shell on every machine that has SSH access set up, as the user Bield logs in as.** Treat the admin list like sudoers. Bield doesn't try to confine admins, and the limits on what they can do (see below) are guard rails against mistakes and against what a page or a file could trick a browser into, not walls. Anyone who can use an admin's device, or run a program on it, can act as that admin.
 - **Your Tailscale policy decides which devices can reach Bield on the tailnet.** If you [open a second port for a reverse proxy](docs/configuration.md#a-reverse-proxy-outside-the-tailnet), restrict it to the proxy. It carries plain HTTP, including cookies and API tokens. Terminate TLS at the proxy and protect the hop to Bield. The extra listener requires OIDC for browser sign-in. Bield never uses the proxy's Tailscale identity to enroll an agent or accept its reports.
 
+### Optional monitoring endpoint
+
+**[Prometheus metrics](docs/configuration.md#prometheus)** are off by default. Their independent access policy can expose node names, subnet prefixes and check names. A host or pod listener runs outside the tailnet over HTTP. Restrict ingress and encrypt traffic carrying credentials. The [source allowlist](docs/configuration.md#who-can-scrape-bield) checks the direct peer before authentication. With `none`, anyone connecting through an allowed proxy passes that check. The extra dashboard listener only serves metrics with `BIELD_METRICS_EXTERNAL_ENABLED=true`. It cannot use `tailscale` authentication. The dashboard and API restrictions above still apply to every other route.
+
 ### In the browser
 
 - A request must name Bield itself in its `Host` header, so a page that points its own domain at Bield's address can't talk to it as your device.

@@ -25,6 +25,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/systemd"
 	"github.com/manasseh-fikadu/bield/internal/tailnet"
 	"github.com/manasseh-fikadu/bield/internal/threads"
+	"github.com/manasseh-fikadu/bield/internal/tsmetrics"
 )
 
 const (
@@ -43,6 +44,7 @@ const (
 
 // FeedOptions configures NewFeed.
 type FeedOptions struct {
+	ClientMetrics func() map[string]tsmetrics.Reading
 	// Version is the hub's build version.
 	Version string
 	// Demo says the tailnet is made up, which the snapshots say too.
@@ -365,6 +367,15 @@ func (f *Feed) build(ctx context.Context) *published {
 	}
 
 	snap, machines := newSnapshot(src, now)
+	if f.opts.ClientMetrics != nil {
+		readings := f.opts.ClientMetrics()
+		for i := range snap.Devices {
+			d := &snap.Devices[i]
+			if a, ok := readings[d.ID]; ok {
+				d.ClientMetrics = &ClientMetrics{Available: len(a.Families) > 0, LastSuccess: timePtr(a.LastSuccess), Inbound: a.Inbound, Outbound: a.Outbound, Drops: a.Drops, Warnings: a.Warnings}
+			}
+		}
+	}
 	snap.Hub.Update = f.update(now)
 	if e := f.opts.Alerts; e != nil {
 		if b := src.global.AIBudget; src.global.Rules.AIBudget {

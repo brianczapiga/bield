@@ -678,6 +678,150 @@ func TestMCPRoutes(t *testing.T) {
 
 }
 
+func clientMetricsTailnet(t *testing.T) *tailnettest.Tailnet {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "# TYPE tailscaled_health_messages gauge\ntailscaled_health_messages{type=\"warning\"} 2\n")
+	}))
+	t.Cleanup(server.Close)
+	tn := fakeTailnet(tailnet.StateRunning)
+	st, err := tn.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Self.Owner = "alice@example.com"
+	st.Peers = append(st.Peers, tailnet.Device{ID: "server", DNSName: "server.example.ts.net", IPs: []netip.Addr{netip.MustParseAddr("100.64.0.3")}, Tags: []string{"tag:monitor"}, Online: true})
+	tn.SetStatus(*st)
+	tn.SetDialer(func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr != "100.64.0.3:5252" {
+			return nil, errors.New("unexpected dial")
+		}
+		var d net.Dialer
+		return d.DialContext(ctx, network, server.Listener.Addr().String())
+	})
+	return tn
+}
+
+func TestServe_clientMetrics(t *testing.T) {
+	t.Parallel()
+	tn := clientMetricsTailnet(t)
+	cfg := testConfig(t, config.Embedded)
+	cfg.ClientMetrics = config.ClientMetrics{Tags: []string{"tag:monitor"}, Interval: time.Minute}
+	startServe(t, cfg, tn).waitFor(t, "bield is running")
+	client := tn.Client(laptopIP)
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		code, body := get(t, client, tailnettest.URL+"/api/snapshot")
+		var snap api.Snapshot
+		if code == http.StatusOK && json.Unmarshal([]byte(body), &snap) == nil {
+			for _, d := range snap.Devices {
+				if m := d.ClientMetrics; d.ID == "server" && m != nil && m.Available && m.Warnings != nil && *m.Warnings == 2 {
+					return
+				}
+			}
+		}
+		if time.Now().After(end) {
+			t.Fatalf("missing Tailscale client metrics in snapshot (status %d)", code)
+		}
+	}
+}
+
+func TestServe_metrics(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		metrics config.Metrics
+		want    int
+	}{
+		{"disabled", config.Metrics{}, 0},
+		{"shared", config.Metrics{Auth: "none"}, 200},
+		{"protected", config.Metrics{Auth: "static", Key: "test-secret"}, 401},
+		{"separate protected", config.Metrics{Auth: "static", Key: "test-secret", Port: 9191}, 401},
+		{"separate", config.Metrics{Auth: "none", Port: 9191}, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tn := fakeTailnet(tailnet.StateRunning)
+			cfg := testConfig(t, config.Embedded)
+			cfg.Metrics = tc.metrics
+			startServe(t, cfg, tn).waitFor(t, "bield is running")
+			client := tn.Client(laptopIP)
+			url := tailnettest.URL
+			const sample = "bield_node_online"
+			if tc.metrics.Port != 0 || tc.want == 0 {
+				for _, path := range []string{"/metrics", "/metrics/bield"} {
+					if _, body := get(t, client, url+path); strings.Contains(body, sample) {
+						t.Fatal("metrics leaked on dashboard")
+					}
+				}
+				if tc.want == 0 {
+					return
+				}
+				url += ":9191"
+				if code, _ := get(t, client, url+"/api/health"); code != http.StatusNotFound {
+					t.Errorf("dashboard on metrics port: %d", code)
+				}
+			}
+			for _, path := range []string{"/metrics", "/metrics/bield"} {
+				code, body := get(t, client, url+path)
+				if code != tc.want || strings.Contains(body, sample) != (code == 200) {
+					t.Fatalf("scrape %s %d: %s", path, code, body)
+				}
+			}
+		})
+	}
+}
+
+func TestServe_metricsLocal(t *testing.T) {
+	t.Parallel()
+	tn := fakeTailnet(tailnet.StateRunning)
+	cfg := testConfig(t, config.Embedded)
+	cfg.Metrics = config.Metrics{Auth: "none", Listen: "127.0.0.1:0"}
+	log := startServe(t, cfg, tn)
+	line := log.waitFor(t, "serving metrics separately")
+	addr := regexp.MustCompile(`127\.0\.0\.1:[0-9]+`).FindString(line)
+	client := &http.Client{Timeout: 5 * time.Second}
+	if code, body := get(t, client, "http://"+addr+"/metrics"); code != 200 || !strings.Contains(body, "bield_node_online") {
+		t.Fatalf("scrape %d: %s", code, body)
+	}
+	if code, _ := get(t, client, "http://"+addr+"/api/health"); code != 404 {
+		t.Errorf("metrics listener served dashboard: %d", code)
+	}
+}
+
+func TestServe_passthrough(t *testing.T) {
+	t.Parallel()
+	tn := clientMetricsTailnet(t)
+	cfg := testConfig(t, config.Embedded)
+	cfg.ClientMetrics = config.ClientMetrics{Tags: []string{"tag:monitor"}, Interval: time.Minute}
+	cfg.Metrics = config.Metrics{Auth: "none", Passthrough: true}
+	startServe(t, cfg, tn).waitFor(t, "bield is running")
+	client := tn.Client(laptopIP)
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		code, body := get(t, client, tailnettest.URL+"/metrics")
+		if strings.Contains(body, "tailscaled_health_messages{") {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("missing client data: %d %s", code, body)
+		}
+	}
+	for _, tc := range []struct {
+		path        string
+		code        int
+		native, own bool
+	}{
+		{"/metrics/bield", 200, false, true},
+		{"/metrics/tailscale", 200, true, false},
+		{"/metrics/tailscale/server", 200, true, false},
+		{"/metrics/tailscale/missing", 404, false, false},
+	} {
+		code, body := get(t, client, tailnettest.URL+tc.path)
+		if code != tc.code || strings.Contains(body, "tailscaled_health_messages{") != tc.native || strings.Contains(body, "bield_node_online{") != tc.own {
+			t.Errorf("%s: %d %s", tc.path, code, body)
+		}
+	}
+}
+
 func TestServe_HTTPListener(t *testing.T) {
 	t.Parallel()
 	tn := fakeTailnet(tailnet.StateRunning)
@@ -716,5 +860,62 @@ func TestServe_HTTPListener(t *testing.T) {
 	}
 	if code, _ := get(t, tn.Client(laptopIP), tailnettest.URL+"/api/health"); code != 200 {
 		t.Errorf("tailnet health: %d", code)
+	}
+}
+
+func TestServe_proxyMetrics(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		auth     string
+		external bool
+		want     int
+	}{
+		{"tailscale", false, 404}, {"none", false, 404}, {"static", false, 404}, {"static", true, 401},
+	} {
+		tn := fakeTailnet(tailnet.StateRunning)
+		cfg := testConfig(t, config.Embedded)
+		cfg.OIDC = config.OIDC{Mode: "both", PublicURL: "https://dashboard.test", Issuer: "https://127.0.0.1:1", TokenEncryptionKey: make([]byte, 32)}
+		cfg.HTTPListen = "127.0.0.1:0"
+		cfg.Metrics = config.Metrics{Auth: tc.auth, External: tc.external}
+		if tc.auth == "static" {
+			cfg.Metrics.Key = "scraper"
+		}
+		if tc.auth == "tailscale" {
+			cfg.Metrics.Logins = []string{"alice@example.com"}
+		}
+		line := startServe(t, cfg, tn).waitFor(t, "serving HTTP behind a proxy")
+		addr := regexp.MustCompile(`127\.0\.0\.1:[0-9]+`).FindString(line)
+		client := &http.Client{Timeout: 5 * time.Second}
+		check := func(host, path, token string, want int) {
+			t.Helper()
+			r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Host = host
+			r.Header.Set("X-Forwarded-For", laptopIP.String())
+			if token != "" {
+				r.Header.Set("Authorization", "Bearer "+token)
+			}
+			resp, err := client.Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != want {
+				t.Errorf("%s external=%v %s: got %d want %d", tc.auth, tc.external, path, resp.StatusCode, want)
+			}
+		}
+		for _, path := range []string{"/metrics", "/metrics/bield", "/metrics/tailscale", "/metrics/tailscale/server"} {
+			check("dashboard.test", path, "", tc.want)
+		}
+		if tc.external {
+			check("dashboard.test", "/metrics", "scraper", 200)
+			check("bield.example.ts.net", "/metrics", "scraper", 421)
+		} else if tc.auth == "tailscale" {
+			if code, _ := get(t, tn.Client(laptopIP), tailnettest.URL+"/metrics"); code != 200 {
+				t.Fatalf("direct scrape: %d", code)
+			}
+		}
 	}
 }

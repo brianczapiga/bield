@@ -24,6 +24,7 @@ func TestConvertStatus(t *testing.T) {
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	lastSeen := created.Add(time.Hour)
 	expiry := created.Add(180 * 24 * time.Hour)
+	routes := views.SliceOf([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")})
 	tags := views.SliceOf([]string{"tag:server"})
 	ip := netip.MustParseAddr
 
@@ -39,7 +40,7 @@ func TestConvertStatus(t *testing.T) {
 		User: map[tailcfg.UserID]tailcfg.UserProfile{1: {LoginName: "alice@example.com"}},
 		Peer: map[key.NodePublic]*ipnstate.PeerStatus{
 			key.NewNode().Public(): {
-				ID: "web", DNSName: "web.example.ts.net.", OS: "linux", UserID: 1, Tags: &tags,
+				ID: "web", DNSName: "web.example.ts.net.", OS: "linux", UserID: 1, Tags: &tags, PrimaryRoutes: &routes,
 				TailscaleIPs: []netip.Addr{ip("100.64.0.3")}, Online: true, LastSeen: lastSeen,
 				CurAddr: "203.0.113.7:41641", Relay: "fra", Created: created,
 				SSH_HostKeys: []string{"ssh-ed25519 AAAA"},
@@ -73,7 +74,7 @@ func TestConvertStatus(t *testing.T) {
 				// name, so it comes from the DNS name; it advertises SSH host
 				// keys, so it runs Tailscale SSH.
 				ID: "web", HostName: "web", DNSName: "web.example.ts.net", OS: "linux",
-				IPs: []netip.Addr{ip("100.64.0.3")}, Tags: []string{"tag:server"}, Online: true,
+				IPs: []netip.Addr{ip("100.64.0.3")}, Tags: []string{"tag:server"}, Online: true, PrimaryRoutes: routes.AsSlice(),
 				CurAddr: "203.0.113.7:41641", Relay: "fra", Created: created, TailscaleSSH: true,
 			},
 		},

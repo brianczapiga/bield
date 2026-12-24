@@ -242,6 +242,9 @@ func convertPeer(p *ipnstate.PeerStatus, users map[tailcfg.UserID]tailcfg.UserPr
 		// A node advertises its SSH host keys only while it runs Tailscale SSH.
 		TailscaleSSH: len(p.SSH_HostKeys) > 0,
 	}
+	if p.PrimaryRoutes != nil {
+		d.PrimaryRoutes = p.PrimaryRoutes.AsSlice()
+	}
 	if d.HostName == "" {
 		d.HostName, _, _ = strings.Cut(d.DNSName, ".")
 	}

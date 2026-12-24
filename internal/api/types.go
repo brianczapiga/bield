@@ -724,6 +724,7 @@ type DERPRegion struct {
 
 // A Device is a node on the tailnet.
 type Device struct {
+	ClientMetrics *ClientMetrics `json:"clientMetrics,omitempty"`
 	// ID is the node's stable ID.
 	ID string `json:"id"`
 	// Name is the display name an admin gave the device, or else HostName,
@@ -3482,4 +3483,14 @@ type InferenceModel struct {
 	// hour, and those that failed.
 	Requests1h int `json:"requests1h"`
 	Errors1h   int `json:"errors1h"`
+}
+
+// ClientMetrics contains node-wide counters since the Tailscale daemon started.
+type ClientMetrics struct {
+	Available   bool               `json:"available"`
+	LastSuccess *time.Time         `json:"lastSuccess,omitempty"`
+	Inbound     map[string]float64 `json:"inbound,omitempty"`
+	Outbound    map[string]float64 `json:"outbound,omitempty"`
+	Drops       *float64           `json:"drops,omitempty"`
+	Warnings    *float64           `json:"warnings,omitempty"`
 }

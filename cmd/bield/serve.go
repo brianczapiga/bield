@@ -31,6 +31,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/editor"
 	"github.com/manasseh-fikadu/bield/internal/hostmetrics"
 	"github.com/manasseh-fikadu/bield/internal/inference"
+	"github.com/manasseh-fikadu/bield/internal/metrics"
 	"github.com/manasseh-fikadu/bield/internal/notify"
 	"github.com/manasseh-fikadu/bield/internal/oidc"
 	"github.com/manasseh-fikadu/bield/internal/release"
@@ -40,6 +41,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/systemd"
 	"github.com/manasseh-fikadu/bield/internal/tailnet"
 	"github.com/manasseh-fikadu/bield/internal/threads"
+	"github.com/manasseh-fikadu/bield/internal/tsmetrics"
 	"github.com/manasseh-fikadu/bield/internal/usage"
 	"github.com/manasseh-fikadu/bield/web"
 )
@@ -390,6 +392,11 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		wg.Go(func() { units.Run(ctx) })
 		feedOpts.Systemd, feedOpts.SystemdChanged = units.Reading, units.Changes()
 	}
+	var clients *tsmetrics.Poller
+	if m := cfg.ClientMetrics; len(m.Tags) > 0 {
+		clients = tsmetrics.New(node.Dial, poller.Snapshot, m.Tags, m.Interval)
+		feedOpts.ClientMetrics = clients.Snapshot
+	}
 	feed := api.NewFeed(feedOpts)
 	// Notifications go out through the node too, so a channel can send to a
 	// server on the tailnet as well as to one on the internet.
@@ -410,6 +417,32 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		logger.Info("shutting down")
 		return errors.Join(res.ln.Close(), srvs.stop(ctx))
 	}
+	if clients != nil {
+		wg.Go(func() { clients.Run(ctx, feed.Poke) })
+	}
+	var scrape http.Handler
+	if m := cfg.Metrics; m.Auth != "" {
+		handler, err := metrics.New(ctx, m, metrics.Sources{Clients: feedOpts.ClientMetrics, Snapshot: poller.Snapshot, Checks: runner.Checks, WhoIs: node.WhoIs})
+		if err != nil {
+			return errors.Join(err, res.ln.Close(), srvs.stop(ctx))
+		}
+		if m.Listen == "" && m.Port == 0 {
+			scrape = handler
+		} else {
+			var ln net.Listener
+			if m.Port != 0 {
+				ln, _, err = node.ListenPort(ctx, m.Port)
+			} else {
+				var lc net.ListenConfig
+				ln, err = lc.Listen(ctx, "tcp", m.Listen)
+			}
+			if err != nil {
+				return errors.Join(fmt.Errorf("listen for metrics: %w", err), res.ln.Close(), srvs.stop(ctx))
+			}
+			srvs.start(handler, ln)
+			logger.Info("serving metrics separately", "address", ln.Addr().String(), "auth", m.Auth)
+		}
+	}
 	wg.Go(func() { feed.Run(ctx) })
 	wg.Go(func() { notifier.Run(ctx) })
 	wg.Go(func() { remote.Run(ctx) })
@@ -421,19 +454,21 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		OIDCTrustedProxies: cfg.OIDC.TrustedProxies,
 		HTTPListener:       cfg.HTTPListen != "",
 
-		Version:  buildVersion(),
-		UI:       ui,
-		DevUI:    devUI,
-		WhoIs:    node.WhoIs,
-		Snapshot: poller.Snapshot,
-		Feed:     feed,
-		Store:    st,
-		Agents:   registry,
-		Threads:  threadStore,
-		Usage:    recorder,
-		Checks:   runner,
-		Alerts:   engine,
-		SSH:      remote,
+		Metrics:         scrape,
+		ExternalMetrics: cfg.Metrics.External,
+		Version:         buildVersion(),
+		UI:              ui,
+		DevUI:           devUI,
+		WhoIs:           node.WhoIs,
+		Snapshot:        poller.Snapshot,
+		Feed:            feed,
+		Store:           st,
+		Agents:          registry,
+		Threads:         threadStore,
+		Usage:           recorder,
+		Checks:          runner,
+		Alerts:          engine,
+		SSH:             remote,
 		// Runners that /v1 reaches at a machine's tailnet address.
 		Dial:     node.Dial,
 		Docker:   fleet,

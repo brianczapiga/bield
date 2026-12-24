@@ -347,14 +347,19 @@ type Path struct {
 	Unanswered bool
 }
 
+// Fresh reports whether the latest ping is recent enough to trust.
+func (p PingRecord) Fresh(now time.Time) bool {
+	return !p.At.IsZero() && now.Sub(p.At) < pingFresh
+}
+
 // PathTo works out the path to d at now: from its latest ping, if that's
 // fresh and worked, or else from the status.
 func (s Snapshot) PathTo(d Device, now time.Time) Path {
 	if s.Status != nil && d.ID == s.Status.Self.ID {
 		return Path{Kind: PathSelf}
 	}
-	ping, pinged := s.Pings[d.ID]
-	fresh := pinged && now.Sub(ping.At) < pingFresh
+	ping := s.Pings[d.ID]
+	fresh := ping.Fresh(now)
 	path := Path{PingedAt: ping.At}
 	switch res := ping.Result; {
 	case !d.Online:

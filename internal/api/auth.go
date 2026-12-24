@@ -142,6 +142,14 @@ func (h *handler) guard(next http.Handler) http.Handler {
 			h.deny(w, r, http.StatusMisdirectedRequest, "Bield only answers to its own name on the tailnet")
 			return
 		}
+		if h.opts.Metrics != nil && (r.URL.Path == "/metrics" || strings.HasPrefix(r.URL.Path, "/metrics/")) {
+			if r.Context().Value(proxyKey{}) != nil && !h.opts.ExternalMetrics {
+				http.NotFound(w, r)
+				return
+			}
+			h.opts.Metrics.ServeHTTP(w, r)
+			return
+		}
 		// Keep the sign-in choice on the tailnet if the public URL
 		// points at the OIDC-only listener.
 		keepNative := h.opts.HTTPListener && h.authMode(r) == "both" && r.URL.Path != "/auth/oidc/login"

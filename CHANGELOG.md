@@ -6,6 +6,8 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 
 ### Added
 
+- Bield can read traffic by path, packet drops and health warnings from selected Tailscale clients ([#311](https://github.com/manasseh-fikadu/bield/issues/311)).
+- Prometheus can scrape node status, subnet routes, pings and check results, with optional Tailscale client metrics. Enable scraping in [configuration](https://manasseh-fikadu.github.io/bield/docs/configuration/#prometheus) ([#309](https://github.com/manasseh-fikadu/bield/issues/309)).
 - If your reverse proxy isn't on the tailnet, you can now [give it a separate HTTP port](https://manasseh-fikadu.github.io/bield/docs/configuration/#a-reverse-proxy-outside-the-tailnet) with `BIELD_HTTP_LISTEN`. It requires OpenID Connect and is off by default.
 - MCP clients can connect to `/mcp` over Streamable HTTP when you enable it with OIDC. Tools are read-only by default ([#303](https://github.com/manasseh-fikadu/bield/issues/303)).
 - The menu on your name has **Healthy in green**. Turn it on to paint online status, healthy labels and the live indicator green. It's off until you do, and this browser remembers it. Charts, the lines on the network map, and the map in another dashboard stay as they are.

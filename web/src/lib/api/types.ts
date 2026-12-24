@@ -1044,6 +1044,7 @@ export interface DERPRegion {
  * A Device is a node on the tailnet.
  */
 export interface Device {
+  clientMetrics?: ClientMetrics;
   /**
    * ID is the node's stable ID.
    */
@@ -4903,4 +4904,15 @@ export interface InferenceModel {
    */
   requests1h: number /* int */;
   errors1h: number /* int */;
+}
+/**
+ * ClientMetrics contains node-wide counters since the Tailscale daemon started.
+ */
+export interface ClientMetrics {
+  available: boolean;
+  lastSuccess?: string /* RFC 3339 */;
+  inbound?: { [key: string]: number /* float64 */};
+  outbound?: { [key: string]: number /* float64 */};
+  drops?: number /* float64 */;
+  warnings?: number /* float64 */;
 }
