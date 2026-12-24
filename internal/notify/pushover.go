@@ -88,7 +88,11 @@ func (p pushover) Send(ctx context.Context, m Message) error {
 	}
 	if link != "" && utf8.RuneCountInString(link) <= 512 {
 		form.Set("url", link)
-		form.Set("url_title", trunc("Open in "+oneLine(m.Instance), 100))
+		label := "View alert"
+		if m.Event == Test {
+			label = "Notification settings"
+		}
+		form.Set("url_title", label)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.api, strings.NewReader(form.Encode()))
 	if err != nil {

@@ -485,7 +485,7 @@ func TestPushover(t *testing.T) {
 	}
 	m := opened()
 	f := send(m)
-	if f.Get("token") != cfg.Token || f.Get("user") != cfg.UserKey || f.Get("title") != "🔴 "+m.Title || f.Get("url") != m.URL || f.Get("url_title") != "Open in Home lab" || strings.Contains(f.Get("message"), m.URL) || f.Get("message") != m.Detail || f.Has("priority") {
+	if f.Get("token") != cfg.Token || f.Get("user") != cfg.UserKey || f.Get("title") != "🔴 "+m.Title || f.Get("url") != m.URL || f.Get("url_title") != "View alert" || strings.Contains(f.Get("message"), m.URL) || f.Get("message") != m.Detail || f.Has("priority") {
 		t.Error("incorrect alert payload")
 	}
 	m.Event = Resolved
@@ -495,6 +495,11 @@ func TestPushover(t *testing.T) {
 	f = send(Message{Event: Test, Instance: "Bield"})
 	if !strings.Contains(f.Get("message"), "This is a test") || f.Has("url") {
 		t.Error("invalid test message")
+	}
+	settings := "https://bield.example.ts.net/settings?tab=notifications"
+	f = send(Message{Event: Test, Instance: "Bield", URL: settings})
+	if f.Get("url") != settings || f.Get("url_title") != "Notification settings" {
+		t.Error("incorrect settings link")
 	}
 	m = opened()
 	m.Title = strings.Repeat("界", 300)
