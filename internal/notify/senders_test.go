@@ -485,17 +485,18 @@ func TestPushover(t *testing.T) {
 	}
 	m := opened()
 	f := send(m)
-	if f.Get("token") != cfg.Token || f.Get("user") != cfg.UserKey || f.Get("title") != m.Subject() || f.Get("url") != m.URL || f.Get("url_title") != "Open in Home lab" || strings.Contains(f.Get("message"), m.URL) || !strings.Contains(f.Get("message"), m.Detail) || !strings.Contains(f.Get("message"), m.Facts()) || f.Has("priority") {
+	if f.Get("token") != cfg.Token || f.Get("user") != cfg.UserKey || f.Get("title") != "🔴 "+m.Title || f.Get("url") != m.URL || f.Get("url_title") != "Open in Home lab" || strings.Contains(f.Get("message"), m.URL) || f.Get("message") != m.Detail || f.Has("priority") {
 		t.Error("incorrect alert payload")
 	}
 	m.Event = Resolved
-	if !strings.HasPrefix(send(m).Get("title"), "Resolved:") {
+	if !strings.HasPrefix(send(m).Get("title"), "🟢 Resolved:") {
 		t.Error("missing recovery title")
 	}
 	f = send(Message{Event: Test, Instance: "Bield"})
 	if !strings.Contains(f.Get("message"), "This is a test") || f.Has("url") {
 		t.Error("invalid test message")
 	}
+	m = opened()
 	m.Title = strings.Repeat("界", 300)
 	m.Detail = strings.Repeat("🛎", 1200)
 	m.URL = "https://example.org/" + strings.Repeat("x", 512)

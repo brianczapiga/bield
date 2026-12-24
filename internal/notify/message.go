@@ -49,6 +49,10 @@ type Message struct {
 	URL string
 	// Instance is what Bield is called.
 	Instance string
+	// An offline alert can clear without the device coming back online.
+	offlineName string
+	online      bool
+	lastSeen    time.Time
 }
 
 // Subject is a line that says what the message is about, such as "Critical:

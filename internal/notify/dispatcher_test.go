@@ -14,6 +14,7 @@ import (
 
 	"github.com/manasseh-fikadu/bield/internal/settings"
 	"github.com/manasseh-fikadu/bield/internal/store"
+	"github.com/manasseh-fikadu/bield/internal/tailnet"
 )
 
 // A flakyStore can't record what channels were told while fail is set.
@@ -737,4 +738,36 @@ func TestDispatcher_rejected(t *testing.T) {
 		r.pass()
 		wantLines(t, "no retry", r.take())
 	})
+}
+
+func TestPushoverOffline(t *testing.T) {
+	t.Parallel()
+	peer := tailnet.Device{ID: "hermes", LastSeen: sentAt.Add(-30 * time.Minute)}
+	snap := tailnet.Snapshot{StatusAt: sentAt, Status: &tailnet.Status{Peers: []tailnet.Device{peer}}}
+	d := Dispatcher{opts: Options{Tailnet: func() tailnet.Snapshot { return snap }}}
+	j := job{ch: Channel{Kind: Pushover}, event: Opened, alert: store.Alert{
+		Key: "offline:hermes", DeviceID: "hermes", Severity: "warning", Title: "Hermes is offline",
+		Detail: "It left the tailnet 30m ago.", OpenedAt: sentAt}}
+	check := func(now time.Time, wantTitle, wantBody string) {
+		t.Helper()
+		m := d.message(settings.Settings{}, j, now)
+		title, body := pushoverText(m)
+		if title != wantTitle || body != wantBody {
+			t.Errorf("got %q / %q, want %q / %q", title, body, wantTitle, wantBody)
+		}
+	}
+	check(sentAt, "🟠 Hermes is offline", "Last seen 30 minutes ago.")
+	j.event = Reminder
+	snap.StatusAt = sentAt.Add(time.Minute)
+	check(snap.StatusAt, "🟠 Still open: Hermes is offline", "Last seen 31 minutes ago.")
+	j.event = Resolved
+	j.alert.ResolvedAt = sentAt.Add(45 * time.Minute)
+	snap.StatusAt = j.alert.ResolvedAt
+	const resolved = "Alert resolved after 45 minutes."
+	check(snap.StatusAt, "🟢 Offline alert cleared for Hermes", resolved)
+	snap.Status.Peers[0].Online = true
+	check(snap.StatusAt, "🟢 Hermes is back online", resolved)
+	check(snap.StatusAt.Add(time.Hour), "🟢 Offline alert cleared for Hermes", resolved)
+	snap.Status.Peers = nil
+	check(snap.StatusAt, "🟢 Offline alert cleared for Hermes", resolved)
 }

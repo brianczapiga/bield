@@ -15,6 +15,7 @@ import (
 
 	"github.com/manasseh-fikadu/bield/internal/settings"
 	"github.com/manasseh-fikadu/bield/internal/store"
+	"github.com/manasseh-fikadu/bield/internal/tailnet"
 )
 
 const (
@@ -59,6 +60,8 @@ type Options struct {
 	Store Store
 	// Open returns the open alerts. Required.
 	Open func() []store.Alert
+	// Tailnet supplies the current status for offline notifications, if available.
+	Tailnet func() tailnet.Snapshot
 	// Settings says when to remind and what Bield is called. Required.
 	Settings *settings.Cache
 	// AppURL is where Bield is on the tailnet, which the links in messages
@@ -556,10 +559,30 @@ func (d *Dispatcher) message(s settings.Settings, j job, now time.Time) Message 
 		Event: j.event, Severity: a.Severity, Title: a.Title, Detail: a.Detail, AlertID: a.ID,
 		OpenedAt: a.OpenedAt, ResolvedAt: a.ResolvedAt, At: now, Instance: s.General.Name,
 	}
+	if j.ch.Kind == Pushover && a.DeviceID != "" && a.Key == "offline:"+a.DeviceID {
+		m.offlineName = strings.TrimSuffix(a.Title, " is offline")
+		m.online, m.lastSeen = d.peerStatus(a.DeviceID, now)
+	}
 	if base := d.baseURL(s); base != "" {
 		m.URL = base + "/alerts?alert=" + strconv.FormatInt(a.ID, 10)
 	}
 	return m
+}
+
+// A rule change can resolve an offline alert. Only claim a recovery if
+// the last successful status poll is still current.
+func (d *Dispatcher) peerStatus(id string, now time.Time) (bool, time.Time) {
+	if d.opts.Tailnet != nil {
+		snap := d.opts.Tailnet()
+		if snap.Status != nil && snap.StatusErr == nil && now.Sub(snap.StatusAt) < 2*tailnet.StatusInterval {
+			for _, peer := range snap.Status.Peers {
+				if peer.ID == id {
+					return peer.Online, peer.LastSeen
+				}
+			}
+		}
+	}
+	return false, time.Time{}
 }
 
 // baseURL returns where Bield is, without a slash at the end, or "".
