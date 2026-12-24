@@ -37,10 +37,10 @@ type oidcSession struct {
 	request *http.Request
 }
 
-// The extra listener never inherits a proxy's Tailscale identity, even
-// when the same dashboard offers both methods on the tailnet.
+// Neither a proxy connection nor a tool call with a verified MCP identity
+// should inherit a Tailscale identity from the request address.
 func (h *handler) authMode(r *http.Request) string {
-	if r.Context().Value(proxyKey{}) != nil {
+	if r.Context().Value(proxyKey{}) != nil || oidc.IsMCPRequest(r.Context()) {
 		return "oidc"
 	}
 	return h.opts.AuthMode

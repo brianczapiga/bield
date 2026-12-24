@@ -38,10 +38,19 @@ func TestOIDCConfig(t *testing.T) {
 		t.Fatal("changes require MCP")
 	}
 	env["BIELD_MCP_ENABLED"] = "true"
-	env["BIELD_AUTH_MODE"] = "both"
+	env["BIELD_AUTH_MODE"] = "tailscale"
 	if _, err := parse(); err == nil {
-		t.Fatal("MCP requires OIDC-only mode")
+		t.Fatal("MCP requires OIDC")
 	}
+	env["BIELD_AUTH_MODE"] = "both"
+	if mixed, err := parse(); err != nil || !mixed.MCPEnabled || mixed.OIDC.Mode != "both" {
+		t.Fatalf("MCP with both sign-in methods: %v", err)
+	}
+	env["BIELD_DEV_UI"] = "http://localhost:5173"
+	if _, err := parse(); err == nil {
+		t.Fatal("MCP must reject the development UI")
+	}
+	delete(env, "BIELD_DEV_UI")
 	env["BIELD_AUTH_MODE"] = "oidc"
 	if enabled, err := parse(); err != nil || !enabled.MCPAllowChanges {
 		t.Fatalf("MCP admin config: %v", err)

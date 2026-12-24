@@ -72,7 +72,7 @@ Only members of `/operators` can sign in with this configuration. To give anothe
 | `BIELD_OIDC_GROUPS_CLAIM` | Top-level ID token claim. By default Bield reads `groups`, or `group` if absent. Accepts a string or an array of strings. |
 | `BIELD_OIDC_ADMIN_GROUPS`, `BIELD_OIDC_ADMIN_SUBJECTS` | JSON arrays of group names or subject IDs. Any match grants admin. |
 | `BIELD_OIDC_VIEWER_GROUPS`, `BIELD_OIDC_VIEWER_SUBJECTS` | JSON arrays. Any match grants viewer unless already an admin. If either list has entries, unmatched users are denied. Otherwise they get the default role. |
-| `BIELD_MCP_ENABLED` | Enable [Streamable HTTP](mcp.md#streamable-http) on `/mcp` in OIDC-only mode. Defaults to `false`. |
+| `BIELD_MCP_ENABLED` | Enable [Streamable HTTP](mcp.md#streamable-http) on `/mcp` with `BIELD_AUTH_MODE=oidc` or `both`. Requires an OAuth access token. Defaults to `false`. |
 | `BIELD_MCP_ALLOW_CHANGES` | Offer admin tools to admins with both `bield:read` and `bield:write`. Requires `BIELD_MCP_ENABLED`. Defaults to `false`. |
 
 Match group names exactly, including case and any leading slash. Subjects are the issuer's `sub` values. Email addresses and tailnet ownership never grant an OIDC role. Make sure the provider includes the configured groups in ID tokens at sign-in and renewal.
@@ -111,7 +111,7 @@ BIELD_OIDC_TRUSTED_PROXIES='["127.0.0.1"]'
 
 Only list proxies that overwrite the header. Bield uses the forwarded address for rate limits alone.
 
-In Kubernetes, `0.0.0.0:8080` listens on every IPv4 interface in the pod. Restrict access to the proxy with a NetworkPolicy and protect the connection between the two. Anyone who can reach that port can reach the dashboard, use a Bield API token or connect to [MCP](mcp.md#streamable-http) if you've enabled it. Streamable HTTP MCP still requires `BIELD_AUTH_MODE=oidc`. Your tailnet policy doesn't cover that connection.
+In Kubernetes, `0.0.0.0:8080` listens on every IPv4 interface in the pod. Restrict access to the proxy with a NetworkPolicy and protect the connection between the two. Anyone who can reach that port can reach the dashboard, use a Bield API token or connect to [MCP](mcp.md#streamable-http) if you've enabled it. MCP requires an OAuth access token on either listener. Your tailnet policy doesn't cover that connection.
 
 Bield still joins the tailnet and serves the app there. Agents need a direct tailnet connection so Bield can check which machine is enrolling or reporting. While the extra listener is enabled, Bield uses its tailnet address in agent commands and scripts even if you've set a Public URL in Settings. The setup page and the ports for VS Code stay where they were.
 

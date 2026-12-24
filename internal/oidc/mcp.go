@@ -24,6 +24,12 @@ const (
 
 type mcpIdentityKey struct{}
 
+// IsMCPRequest reports whether ProtectMCP verified an access token for this request.
+func IsMCPRequest(ctx context.Context) bool {
+	_, ok := ctx.Value(mcpIdentityKey{}).(Identity)
+	return ok
+}
+
 // ProtectMCP authenticates each HTTP request independently. Only in-process
 // API calls receive an identity. No bearer token becomes a browser session.
 func (s *Service) ProtectMCP(viewer, admin http.Handler) http.Handler {

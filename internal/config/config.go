@@ -214,8 +214,8 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 	if cfg.MCPAllowChanges && !cfg.MCPEnabled {
 		return Config{}, errors.New("BIELD_MCP_ALLOW_CHANGES requires BIELD_MCP_ENABLED")
 	}
-	if cfg.MCPEnabled && (cfg.OIDC.Mode != "oidc" || cfg.DevUI != "") {
-		return Config{}, errors.New("BIELD_MCP_ENABLED requires BIELD_AUTH_MODE=oidc and cannot use the development UI")
+	if cfg.MCPEnabled && (cfg.OIDC.Mode == "" || cfg.DevUI != "") {
+		return Config{}, errors.New("BIELD_MCP_ENABLED requires BIELD_AUTH_MODE=oidc or both and cannot use the development UI")
 	}
 	if cfg.Demo && cfg.OIDC.Mode != "" {
 		return Config{}, errors.New("demo mode cannot use OIDC")

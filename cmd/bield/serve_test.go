@@ -616,7 +616,7 @@ func TestServe_demo(t *testing.T) {
 func TestMCPRoutes(t *testing.T) {
 	t.Parallel()
 	const base = "https://dashboard.test"
-	cfg := config.Config{OIDC: config.OIDC{PublicURL: base, Issuer: "https://issuer.test", TokenEncryptionKey: make([]byte, 32)}, MCPEnabled: true}
+	cfg := config.Config{OIDC: config.OIDC{Mode: "both", PublicURL: base, Issuer: "https://issuer.test", TokenEncryptionKey: make([]byte, 32)}, MCPEnabled: true}
 	// Discovery metadata and the challenge must work before the provider is ready.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -644,6 +644,7 @@ func TestMCPRoutes(t *testing.T) {
 		{base + "/", 204},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.url, nil)
+		r.RemoteAddr = "100.64.0.2:1234"
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != tc.status {

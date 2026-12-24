@@ -119,8 +119,8 @@ A change made through MCP is in the activity log with the person's login, and sa
 
 ## Streamable HTTP
 
-Set `BIELD_MCP_ENABLED=true` with [OIDC](configuration.md#openid-connect) and `BIELD_AUTH_MODE=oidc` to expose Streamable HTTP
-at `/mcp`. The default is off. The stdio setup above still works independently.
+Set `BIELD_MCP_ENABLED=true` with [OIDC](configuration.md#openid-connect) and `BIELD_AUTH_MODE=oidc` or `both` to expose Streamable HTTP
+at `/mcp`. The default is off. Even on the tailnet, HTTP clients need an OAuth access token. The stdio setup above still works independently.
 Use the HTTPS public URL for discovery and the resource identifier, for example
 `https://dashboard.example.org/mcp`.
 
