@@ -13,6 +13,8 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 ### Fixed
 
 - The file editor has its colours, highlighting and Ctrl/Cmd+S back. In 0.12.1, a dependency update left the web app with several copies of the editor's code, which ignored each other's settings.
+- The file manager also refuses to delete or replace a system folder that is a link, such as `/bin`, when its path goes through another link, such as one to `/` ([#283](https://github.com/manasseh-fikadu/bield/issues/283)).
+- Moving a file to another file system with **Replace** replaces a link to a folder. Before, Bield put the file inside that folder and left the link ([#283](https://github.com/manasseh-fikadu/bield/issues/283)).
 
 ## 0.12.1 - 2026-12-23
 
