@@ -36,7 +36,7 @@ Run it on the machine, as the user that should run the agent. It needs no root a
 
 If Bield has [SSH access](ssh.md) to the machine, the dialog you open from the machine's page, or from its row on the Agents page, also offers **Install over SSH**, which runs the same install there for you.
 
-Bield writes the address into the command from the **Public URL** setting if you've set one, and otherwise uses its own address on the tailnet. The machine has to be able to reach that address, so it has to be on your tailnet and allowed to reach Bield. With a [tailnet policy](tailscale.md#tailnet-policy) that restricts traffic, allow it from the machines that run agents.
+Bield uses the **Public URL** in the install command if you've set one. If you leave it empty or enable the [extra HTTP listener](configuration.md#a-reverse-proxy-outside-the-tailnet), Bield uses its own address on the tailnet instead. The machine has to be able to reach that address, so it has to be on your tailnet and allowed to reach Bield. With a [tailnet policy](tailscale.md#tailnet-policy) that restricts traffic, allow it from the machines that run agents.
 
 ### What the installer does
 

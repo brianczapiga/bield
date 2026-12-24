@@ -419,6 +419,7 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		OIDC:               provider,
 		OIDCPublicURL:      cfg.OIDC.PublicURL,
 		OIDCTrustedProxies: cfg.OIDC.TrustedProxies,
+		HTTPListener:       cfg.HTTPListen != "",
 
 		Version:  buildVersion(),
 		UI:       ui,

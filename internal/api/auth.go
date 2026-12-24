@@ -134,7 +134,7 @@ func (h *handler) guard(next http.Handler) http.Handler {
 		}
 		self := snap.Status.Self
 		public := h.publicURL(r.Context())
-		if r.Context().Value(proxyKey{}) != nil && (h.opts.AuthMode != "oidc" || !publicHost(public, r.Host)) {
+		if r.Context().Value(proxyKey{}) != nil && (!h.oidcEnabled() || !publicHost(public, r.Host)) {
 			h.deny(w, r, http.StatusMisdirectedRequest, "Use Bield's configured public URL")
 			return
 		}
@@ -142,7 +142,10 @@ func (h *handler) guard(next http.Handler) http.Handler {
 			h.deny(w, r, http.StatusMisdirectedRequest, "Bield only answers to its own name on the tailnet")
 			return
 		}
-		if h.oidcEnabled() && public != nil && !publicHost(public, r.Host) && dashboardNavigation(r) {
+		// Keep the sign-in choice on the tailnet if the public URL
+		// points at the OIDC-only listener.
+		keepNative := h.opts.HTTPListener && h.authMode(r) == "both" && r.URL.Path != "/auth/oidc/login"
+		if !keepNative && h.oidcEnabled() && public != nil && !publicHost(public, r.Host) && dashboardNavigation(r) {
 			target := *public
 			target.Path, target.RawPath, target.RawQuery = r.URL.Path, r.URL.RawPath, r.URL.RawQuery
 			w.Header().Set("Cache-Control", "no-store")

@@ -46,6 +46,8 @@ type Options struct {
 	OIDC               OIDCProvider
 	OIDCPublicURL      string
 	OIDCTrustedProxies []netip.Addr
+	// HTTPListener means Bield also serves the dashboard through a reverse proxy.
+	HTTPListener bool
 	// Version is reported by GET /api/health.
 	Version string
 	// UI holds the built web app. If it's nil, UI routes explain how to build it.
@@ -438,7 +440,7 @@ func (h *handler) me(w http.ResponseWriter, r *http.Request) {
 	}
 	mode, method := "", ""
 	if h.oidcEnabled() {
-		mode, method = h.opts.AuthMode, "tailscale"
+		mode, method = h.authMode(r), "tailscale"
 		if c.session != nil {
 			h.writeJSON(w, r, http.StatusOK, Me{AuthMode: mode, AuthMethod: "oidc", SignedIn: true, Login: c.login(), Name: c.session.id.Name, Role: c.role()})
 			return

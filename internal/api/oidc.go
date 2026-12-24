@@ -37,6 +37,15 @@ type oidcSession struct {
 	request *http.Request
 }
 
+// The extra listener never inherits a proxy's Tailscale identity, even
+// when the same dashboard offers both methods on the tailnet.
+func (h *handler) authMode(r *http.Request) string {
+	if r.Context().Value(proxyKey{}) != nil {
+		return "oidc"
+	}
+	return h.opts.AuthMode
+}
+
 func (h *handler) oidcEnabled() bool {
 	return h.opts.AuthMode == "oidc" || h.opts.AuthMode == "both"
 }
@@ -64,7 +73,14 @@ func (h *handler) authRoutes(mux *http.ServeMux) {
 	route := func(pattern, choice string, serve http.HandlerFunc) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
-			if !publicHost(h.publicURL(r.Context()), r.Host) {
+			if choice == "tailscale" && h.authMode(r) != "both" {
+				http.NotFound(w, r)
+				return
+			}
+			// On the native host, a mixed-mode browser can choose Tailscale
+			// and sign out. The OIDC flow always uses its configured origin.
+			localChoice := h.opts.HTTPListener && h.authMode(r) == "both" && (choice == "tailscale" || choice == "signed_out")
+			if !localChoice && !publicHost(h.publicURL(r.Context()), r.Host) {
 				h.deny(w, r, http.StatusMisdirectedRequest, "Open Bield at its configured public URL to sign in")
 				return
 			}
@@ -131,7 +147,7 @@ func (h *handler) dashboardCaller(w http.ResponseWriter, r *http.Request, selfID
 		if isOpenAIPath(r) {
 			openAIError(w, status, code, msg)
 		} else {
-			h.writeJSON(w, r, status, ErrorBody{Error: msg, Code: code, AuthMode: h.opts.AuthMode})
+			h.writeJSON(w, r, status, ErrorBody{Error: msg, Code: code, AuthMode: h.authMode(r)})
 		}
 		return caller{}, false
 	}
@@ -146,7 +162,7 @@ func (h *handler) dashboardCaller(w http.ResponseWriter, r *http.Request, selfID
 		return fail(http.StatusUnauthorized, "signed_out", "Signed out")
 	}
 	cookie, _ := r.Cookie(oidc.SessionCookie)
-	if h.opts.AuthMode == "both" && cookie == nil {
+	if h.authMode(r) == "both" && cookie == nil {
 		if choice == "tailscale" || (choice == "" && !browserRequest(r)) {
 			return h.identify(r.Context(), r.RemoteAddr, selfID), true
 		}

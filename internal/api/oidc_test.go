@@ -12,6 +12,7 @@ import (
 
 	"github.com/manasseh-fikadu/bield/internal/api"
 	"github.com/manasseh-fikadu/bield/internal/oidc"
+	"github.com/manasseh-fikadu/bield/internal/settings"
 	"github.com/manasseh-fikadu/bield/internal/store"
 	"github.com/manasseh-fikadu/bield/internal/tailnet"
 )
@@ -195,7 +196,7 @@ func TestOIDCNativeNavigation(t *testing.T) {
 
 func TestOIDCLoginLimits(t *testing.T) {
 	t.Parallel()
-	h := api.New(withTailnet(t, testTailnet(), api.Options{AuthMode: "oidc", OIDC: &testOIDC{}, OIDCPublicURL: "https://" + bieldHost, OIDCTrustedProxies: []netip.Addr{phoneIP}}))
+	h := api.ProxyHandler(api.New(withTailnet(t, testTailnet(), api.Options{AuthMode: "oidc", OIDC: &testOIDC{}, OIDCPublicURL: "https://" + bieldHost, OIDCTrustedProxies: []netip.Addr{phoneIP}})))
 	login := func(peer netip.Addr, ip string, want int) {
 		t.Helper()
 		r := newRequest(t, "GET", "/auth/oidc/login", peer)
@@ -356,5 +357,69 @@ func TestProxyListener(t *testing.T) {
 	r.AddCookie(&http.Cookie{Name: oidc.SessionCookie, Value: "session", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	if me := getMe(t, h, r); me.Login != p.id.Login || me.Role != api.RoleViewer {
 		t.Fatal(me)
+	}
+}
+
+func TestBothListeners(t *testing.T) {
+	t.Parallel()
+	const host = "dashboard.example.org"
+	p := &testOIDC{id: oidc.Identity{Login: "oidc:user", Role: "admin", Expires: time.Now().Add(time.Hour)}}
+	opts := withTailnet(t, testTailnet(), api.Options{AuthMode: "both", OIDC: p, OIDCPublicURL: "https://" + host, AppURL: "https://" + bieldHost, HTTPListener: true})
+	_, _, err := opts.Settings.Update(t.Context(), func(s *settings.Settings) error {
+		s.General.PublicURL = "https://" + host
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct := api.New(opts)
+	proxy := api.ProxyHandler(direct)
+	// Same address, Host and explicit choice. Only the listener differs.
+	r := newRequest(t, "GET", "/api/me", laptopIP)
+	r.Host = host
+	r.AddCookie(&http.Cookie{Name: "__Host-bield-auth", Value: "tailscale", Secure: true, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	if me := getMe(t, direct, r); me.Login != alice || me.AuthMode != "both" {
+		t.Fatal(me)
+	}
+	for _, request := range []*http.Request{r, newRequest(t, "GET", "/api/me", laptopIP)} {
+		request.Host = host
+		rec := serve(proxy, request)
+		var body api.ErrorBody
+		if rec.Code != 401 || json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.AuthMode != "oidc" || body.Code != "login_required" {
+			t.Fatalf("proxy: %d %s", rec.Code, rec.Body)
+		}
+	}
+	r.AddCookie(&http.Cookie{Name: oidc.SessionCookie, Value: "session", Secure: true, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	if me := getMe(t, proxy, r); me.Login != p.id.Login || me.AuthMode != "oidc" {
+		t.Fatal(me)
+	}
+	choose := newRequestBody(t, "POST", "/auth/tailscale/login", laptopIP, strings.NewReader(""))
+	choose.Host = host
+	if rec := serve(proxy, choose); rec.Code != 404 || rec.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("proxy offered Tailscale: %d", rec.Code)
+	}
+	native := newRequest(t, "GET", "/", laptopIP)
+	native.Header.Set("Accept", "text/html")
+	if rec := serve(direct, native); rec.Code == 302 {
+		t.Fatal("native browser redirected off the tailnet")
+	}
+	login := newRequest(t, "GET", "/auth/oidc/login", laptopIP)
+	if rec := serve(direct, login); rec.Code != 302 || rec.Header().Get("Location") != "https://"+host+"/auth/oidc/login" {
+		t.Fatalf("OIDC login: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	choose.Host = bieldHost
+	if rec := serve(direct, choose); rec.Code != 204 {
+		t.Fatalf("native choice: %d", rec.Code)
+	}
+	codes := newRequestBody(t, "POST", "/api/agent/codes", laptopIP, strings.NewReader(""))
+	codes.Host = host
+	codes.Header.Set("Cookie", oidc.SessionCookie+"=session")
+	if rec := serve(proxy, codes); rec.Code != 201 || !strings.Contains(rec.Body.String(), bieldHost) || strings.Contains(rec.Body.String(), host) {
+		t.Fatalf("agent command: %d %s", rec.Code, rec.Body)
+	}
+	code := newCode(t, opts.Store, time.Now())
+	script := serve(direct, newRequest(t, http.MethodGet, "/api/agent/install/"+code, serverIP))
+	if script.Code != 200 || !strings.Contains(script.Body.String(), "SERVER_URL='https://"+bieldHost+"'") {
+		t.Fatal("agent script must use the direct tailnet address for enrollment and reports")
 	}
 }

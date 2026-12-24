@@ -108,7 +108,7 @@ func (h *handler) newEnrollmentCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.logAction(r, EventKindAgent, "", "Made an install command for the agent")
-	base := h.appURL(r)
+	base := h.agentURL(r)
 	h.writeJSON(w, r, http.StatusCreated, AgentCode{
 		InstallCommand:        "curl -fsSL " + shellWord(base+"/api/agent/install/"+code) + " | bash",
 		WindowsInstallCommand: agent.WindowsCommand(base + "/api/agent/windows/install/" + code),
@@ -217,7 +217,7 @@ func (h *handler) onWindows(d tailnet.Device) bool {
 // runOnDevice downloads the script at path from Bield on d, and runs it,
 // over SSH, in PowerShell on Windows. what is "install" or "uninstall".
 func (h *handler) runOnDevice(w http.ResponseWriter, r *http.Request, d tailnet.Device, what, path string) {
-	base := h.appURL(r)
+	base := h.agentURL(r)
 	ctx, cancel := context.WithTimeout(r.Context(), remoteTimeout)
 	defer cancel()
 	var (
@@ -274,7 +274,7 @@ func (h *handler) installScript(w http.ResponseWriter, r *http.Request) {
 		writeScript(w, "#!/bin/sh\necho "+shellWord("Bield won't install the agent: "+refusal+".")+" >&2\nexit 1\n")
 		return
 	}
-	writeScript(w, agent.Install(h.appURL(r), code))
+	writeScript(w, agent.Install(h.agentURL(r), code))
 }
 
 // windowsInstallScript answers GET /api/agent/windows/install/{code} with the
@@ -287,7 +287,7 @@ func (h *handler) windowsInstallScript(w http.ResponseWriter, r *http.Request) {
 		writePowerShell(w, "[Console]::Error.WriteLine("+agent.PowerShellQuote("Bield won't install the agent: "+refusal+".")+")\r\nexit 1\r\n")
 		return
 	}
-	writePowerShell(w, agent.InstallWindows(h.appURL(r), code))
+	writePowerShell(w, agent.InstallWindows(h.agentURL(r), code))
 }
 
 // installRefusal says why Bield won't install the agent with the code in r's
@@ -398,8 +398,8 @@ func (h *handler) unenroll(w http.ResponseWriter, r *http.Request) {
 func (h *handler) agentSetup(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, r, http.StatusOK, AgentSetup{
 		Version:                 agent.Version,
-		UninstallCommand:        "curl -fsSL " + shellWord(h.appURL(r)+"/api/agent/uninstall.sh") + " | bash",
-		WindowsUninstallCommand: agent.WindowsCommand(h.appURL(r) + "/api/agent/windows/uninstall"),
+		UninstallCommand:        "curl -fsSL " + shellWord(h.agentURL(r)+"/api/agent/uninstall.sh") + " | bash",
+		WindowsUninstallCommand: agent.WindowsCommand(h.agentURL(r) + "/api/agent/windows/uninstall"),
 	})
 }
 
@@ -467,6 +467,15 @@ func (h *handler) nodesOf(id string) []string {
 		}
 	}
 	return ids
+}
+
+// Agent requests need a direct connection, even if the Public URL points
+// at the HTTP listener. Keep the configured public URL for other services.
+func (h *handler) agentURL(r *http.Request) string {
+	if h.opts.HTTPListener && h.opts.AppURL != "" {
+		return strings.TrimSuffix(h.opts.AppURL, "/")
+	}
+	return h.appURL(r)
 }
 
 // appURL returns where the app is, without a trailing slash: the public URL

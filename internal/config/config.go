@@ -229,8 +229,8 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 
 func (cfg Config) validate() error {
 	if cfg.HTTPListen != "" {
-		if cfg.OIDC.Mode != "oidc" || cfg.DevUI != "" {
-			return errors.New("BIELD_HTTP_LISTEN requires BIELD_AUTH_MODE=oidc and cannot use the development UI")
+		if (cfg.OIDC.Mode != "oidc" && cfg.OIDC.Mode != "both") || cfg.DevUI != "" {
+			return errors.New("BIELD_HTTP_LISTEN requires BIELD_AUTH_MODE=oidc or both and cannot use the development UI")
 		}
 		addr, err := netip.ParseAddrPort(cfg.HTTPListen)
 		if err != nil || addr.Port() == 0 {

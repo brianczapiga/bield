@@ -131,7 +131,7 @@ func TestHTTPListen(t *testing.T) {
 		{"[::1]:8080", "oidc", "", true},
 		{"0.0.0.0:8080", "oidc", "", true},
 		{"127.0.0.1:8080", "", "", false},
-		{"127.0.0.1:8080", "both", "", false},
+		{"127.0.0.1:8080", "both", "", true},
 		{"127.0.0.1:8080", "oidc", "http://localhost:5173", false},
 		{":8080", "oidc", "", false},
 		{"localhost:8080", "oidc", "", false},
