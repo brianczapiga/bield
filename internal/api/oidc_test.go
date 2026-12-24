@@ -423,3 +423,34 @@ func TestBothListeners(t *testing.T) {
 		t.Fatal("agent script must use the direct tailnet address for enrollment and reports")
 	}
 }
+
+func TestMixedEditorOrigins(t *testing.T) {
+	t.Parallel()
+	e := newEditorEnv(t)
+	e.opts.AuthMode, e.opts.HTTPListener = "both", true
+	e.opts.OIDCPublicURL = "https://ui.example.org"
+	e.opts.OIDC = &testOIDC{id: oidc.Identity{Login: "oidc:user", Role: "admin", Expires: time.Now().Add(time.Hour)}}
+	api.New(e.opts)
+	if !e.install(t).OK {
+		t.Fatal("install")
+	}
+	if rec := send(t, e.h, http.MethodPost, "/api/devices/laptop/editor/start", laptopIP, ""); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code)
+	}
+	const choice = "__Host-bield-auth=tailscale"
+	for _, tc := range []struct {
+		host, cookie string
+		want         int
+	}{
+		{"ui.example.org:4710", "", 401},
+		{"ui.example.org:4710", choice, 401},
+		{"ui.example.org:4710", oidc.SessionCookie + "=session", 200},
+		{"bield.example.ts.net:4710", choice, 200},
+	} {
+		r := portRequest(t, "GET", "http://bield.example.ts.net:4710/", map[string]string{"Cookie": tc.cookie})
+		r.Host = tc.host
+		if code, _ := e.doPort(t, laptopIP, r); code != tc.want {
+			t.Errorf("editor on %s: got %d, want %d", tc.host, code, tc.want)
+		}
+	}
+}

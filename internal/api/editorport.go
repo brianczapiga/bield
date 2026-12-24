@@ -101,6 +101,12 @@ func (h *handler) editorPort(accessID string) http.Handler {
 		if h.oidcEnabled() {
 			expected := h.editorOrigin(r, ed.Port)
 			if expected != "" && strings.EqualFold(expected, "https://"+r.Host) {
+				// Editor ports have their own listeners. A forwarded request
+				// must never inherit the proxy machine's Tailscale identity.
+				// If both names coincide, prefer OIDC with the proxy enabled.
+				if !allowed || h.opts.HTTPListener {
+					r = r.WithContext(context.WithValue(r.Context(), proxyKey{}, true))
+				}
 				allowed = true
 				origin = expected
 			} else if h.opts.AuthMode == "oidc" {
