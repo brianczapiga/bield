@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -75,6 +76,8 @@ type Config struct {
 	// SetupListen is the local TCP address of the first-run page, which
 	// embedded mode serves until Bield is logged in to the tailnet.
 	SetupListen string
+	// HTTPListen is an optional plain HTTP address for a TLS-terminating proxy.
+	HTTPListen string
 	// Port is the port the app is served on in host mode, on each of the
 	// machine's tailnet IPs. Embedded mode always uses 443, or 80 without
 	// HTTPS.
@@ -131,6 +134,7 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 	// A bad BIELD_PORT only matters if --port doesn't replace it.
 	port, portErr := envInt(getenv, "BIELD_PORT", DefaultPort)
 	var cfg Config
+	cfg.HTTPListen = getenv("BIELD_HTTP_LISTEN")
 	cfg.TLSCertFile = getenv("BIELD_TLS_CERT_FILE")
 	cfg.TLSKeyFile = getenv("BIELD_TLS_KEY_FILE")
 	fs.StringVar(&cfg.Tailscale, "tailscale", envOr(getenv, "BIELD_TAILSCALE", DefaultTailscale),
@@ -224,6 +228,15 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 }
 
 func (cfg Config) validate() error {
+	if cfg.HTTPListen != "" {
+		if cfg.OIDC.Mode != "oidc" || cfg.DevUI != "" {
+			return errors.New("BIELD_HTTP_LISTEN requires BIELD_AUTH_MODE=oidc and cannot use the development UI")
+		}
+		addr, err := netip.ParseAddrPort(cfg.HTTPListen)
+		if err != nil || addr.Port() == 0 {
+			return errors.New("BIELD_HTTP_LISTEN needs an IP address and port, such as 127.0.0.1:8080")
+		}
+	}
 	if (cfg.TLSCertFile == "") != (cfg.TLSKeyFile == "") {
 		return errors.New("set BIELD_TLS_CERT_FILE and BIELD_TLS_KEY_FILE together")
 	}

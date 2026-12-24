@@ -11,7 +11,7 @@ By default, Bield gets everything about your tailnet from Tailscale: the devices
 | Needs on the machine | Nothing, so it works in a container | Tailscale, logged in, using a TUN device |
 | Serves the app on | `https://bield.<tailnet>.ts.net`, port 443 | Port 4700 on the machine's tailnet IPs |
 
-Either way, Bield serves the app only on the tailnet. Nothing on the machine's other networks can reach it.
+In either mode, Bield serves the app only on the tailnet by default. With OpenID Connect, you can also [serve it behind a reverse proxy](configuration.md#a-reverse-proxy-outside-the-tailnet) that isn't on the tailnet.
 
 The tailnet doesn't have to be Tailscale's own: Bield also works with [Headscale](headscale.md), a self-hosted control server for the same clients. Where this page says "log in to Tailscale", Headscale's page says what to do instead.
 

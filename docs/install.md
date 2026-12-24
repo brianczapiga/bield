@@ -9,7 +9,7 @@ Bield is one binary with its web app inside. Pick the way that fits the machine 
 | macOS, or Linux without systemd | [A release archive](#release-archives) |
 | Anywhere with Go and Bun | [Build from source](../README.md#build-from-source) |
 
-Whichever you pick, Bield has no password and serves the app only on your tailnet, so the next step is logging it in to Tailscale. [Bield and Tailscale](tailscale.md) explains the two ways it joins your tailnet, who becomes its first admin and how a tailnet policy has to look.
+Whichever you pick, log Bield in to Tailscale next. By default it serves the app only on your tailnet and needs no password. [Bield and Tailscale](tailscale.md) explains the two ways it joins your tailnet, who becomes its first admin and how a tailnet policy has to look.
 
 ## The install script
 

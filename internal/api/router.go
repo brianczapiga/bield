@@ -194,6 +194,11 @@ func (rt *router) add(r route, next http.Handler) {
 func (h *handler) allow(r route, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if h.oidcEnabled() && (r.need == agentSecret || r.need == enrollCode || strings.HasPrefix(r.pattern, "GET /api/agent/")) {
+			// Only a direct tailnet connection identifies the agent's machine.
+			if req.Context().Value(proxyKey{}) != nil {
+				http.NotFound(w, req)
+				return
+			}
 			req = h.machineCaller(req)
 		}
 		if r.need == agentSecret || r.need == enrollCode {

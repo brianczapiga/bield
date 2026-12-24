@@ -12,6 +12,16 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/oidc"
 )
 
+type proxyKey struct{}
+
+// ProxyHandler marks requests accepted on the separate HTTP listener. A
+// request header cannot opt into or out of this restriction.
+func ProxyHandler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), proxyKey{}, true)))
+	})
+}
+
 // OIDCProvider owns the browser session and all interactions with the issuer.
 type OIDCProvider interface {
 	Login(http.ResponseWriter, *http.Request)

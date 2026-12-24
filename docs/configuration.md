@@ -25,6 +25,7 @@ A flag wins over its environment variable, and the variable wins over the defaul
 | `--control-url` | `BIELD_CONTROL_URL` | Tailscale's | The control server that the embedded node logs in to, such as a [Headscale](headscale.md) server. It has to be an `http://` or `https://` address with a host and maybe a port, and no path. Bield refuses it in host mode, where `tailscale up --login-server` decides. |
 | | `BIELD_TLS_CERT_FILE` | unset | PEM certificate chain for the node, leaf first. See [HTTPS](tailscale.md#https). |
 | | `BIELD_TLS_KEY_FILE` | unset | Matching unencrypted PEM private key. Set both file paths together. |
+| | `BIELD_HTTP_LISTEN` | unset | An extra IP address and port for a [reverse proxy](#a-reverse-proxy-outside-the-tailnet). Requires `BIELD_AUTH_MODE=oidc`. |
 | `--setup-listen` | `BIELD_SETUP_LISTEN` | `127.0.0.1:4700` | Where the login page listens in embedded mode. It shows the login link until the node is on the tailnet, and a link to Bield after. Keep it on loopback, or anyone who reaches it can add Bield to their own tailnet. |
 | `--port` | `BIELD_PORT` | `4700` | The port Bield serves on in host mode, on each of the machine's tailnet IPs. Embedded mode always uses 443 (80 without HTTPS). |
 | `--data-dir` | `BIELD_DATA_DIR` | `~/.config/bield` | Where Bield keeps its data, listed under [the data directory](#the-data-directory). The default is `bield` in the user's config directory, which is `$XDG_CONFIG_HOME` if it's set, and `~/Library/Application Support` on macOS. |
@@ -76,13 +77,29 @@ Only members of `/operators` can sign in with this configuration. To give anothe
 
 Match group names exactly, including case and any leading slash. Subjects are the issuer's `sub` values. Email addresses and tailnet ownership never grant an OIDC role. Make sure the provider includes the configured groups in ID tokens at sign-in and renewal.
 
-Bield still joins the tailnet. For a reverse proxy, use `oidc` so the proxy machine's Tailscale identity cannot grant dashboard access. Forward the original host and WebSocket upgrades over the tailnet to the application listener. Keep the setup page private. A proxy makes Bield reachable by anyone who can reach that proxy, including clients with API tokens. Restrict access accordingly.
+Bield still joins the tailnet. For a reverse proxy, use `oidc` so the proxy machine's Tailscale identity cannot grant dashboard access. Forward the original host and WebSocket upgrades to Bield, over the tailnet or to the [extra HTTP listener](#a-reverse-proxy-outside-the-tailnet). Keep the setup page private. A proxy makes Bield reachable by anyone who can reach that proxy, including clients with API tokens. Restrict access accordingly.
 
 Browser navigation to the native name redirects to the configured public URL. Alert links use that URL too. For VS Code, serve HTTPS on the same public hostname at each configured editor port. Forward that port to the matching listener with the original Host (including port), cookies and WebSocket upgrades. Each editor needs its own origin.
 
 Login allows a burst of ten attempts per client IP and refills one attempt every ten seconds. Without a trusted proxy setting, users sharing a proxy share its limit. If discovery is unavailable at startup, monitoring continues while Bield retries after one second, doubling the delay up to one minute.
 
 The provider can end a session early. At the session deadline the browser starts authorization again, which may be automatic if the provider still has a sign-in session. Signing out of Bield ends the local session.
+
+### A reverse proxy outside the tailnet
+
+If your proxy can't reach Bield over Tailscale, Bield can also listen on a local address. For a proxy on the same machine, add this to the [OpenID Connect](#openid-connect) configuration above.
+
+```sh
+BIELD_HTTP_LISTEN=127.0.0.1:8080
+```
+
+Have the proxy serve HTTPS at `BIELD_OIDC_PUBLIC_URL` and forward requests to `http://127.0.0.1:8080`. Keep the original `Host`, including the port if it isn't 443, and forward WebSocket upgrades. The listener only answers to the public name. It serves plain HTTP, even if you set certificate files for the tailnet.
+
+In Kubernetes, `0.0.0.0:8080` listens on every IPv4 interface in the pod. Restrict access to the proxy with a NetworkPolicy and protect the connection between the two. Anyone who can reach that port can reach the dashboard, use a Bield API token or connect to [MCP](mcp.md#streamable-http) if you've enabled it. Your tailnet policy doesn't cover that connection.
+
+Bield still joins the tailnet and serves the app there. Agents need a direct tailnet connection so Bield can check which machine is enrolling or reporting. Keep using Bield's tailnet address for them. The setup page and the ports for VS Code stay where they were.
+
+Leave `BIELD_HTTP_LISTEN` unset to serve the app only on the tailnet. Bield refuses the extra listener in demo mode, with the development UI or with `BIELD_AUTH_MODE=tailscale` or `both`.
 
 ## bield admin, backup and healthcheck
 

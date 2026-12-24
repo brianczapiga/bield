@@ -84,7 +84,8 @@ func openNode(ctx context.Context, cfg config.Config, logger *slog.Logger) (tail
 	})
 }
 
-// runServe runs the hub until ctx ends. The app is only served on the tailnet.
+// runServe runs the hub until ctx ends. The app listens on the tailnet and,
+// if configured, on a separate HTTP address for a reverse proxy.
 // In embedded mode, the setup page is also served on cfg.SetupListen, so
 // someone can log the node in. A demo (cfg.Demo) runs against a made-up tailnet
 // instead, and serves the app on cfg.DemoListen.
@@ -461,6 +462,15 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	app.RegisterOnShutdown(func() { close(stopping) })
 	if editors != nil {
 		wg.Go(func() { editors.Run(ctx) })
+	}
+	if cfg.HTTPListen != "" {
+		var lc net.ListenConfig
+		ln, err := lc.Listen(ctx, "tcp", cfg.HTTPListen)
+		if err != nil {
+			return errors.Join(fmt.Errorf("listen for HTTP on %s: %w", cfg.HTTPListen, err), srvs.stop(ctx))
+		}
+		srvs.start(api.ProxyHandler(handler), ln)
+		logger.Info("serving HTTP behind a proxy", "address", ln.Addr().String())
 	}
 	appURL.Store(&res.url)
 	logger.Info("bield is running", "version", buildVersion(), "url", res.url, "data_dir", cfg.DataDir)

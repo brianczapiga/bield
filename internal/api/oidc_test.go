@@ -322,3 +322,39 @@ func TestOIDCProxyEditor(t *testing.T) {
 		}
 	}
 }
+
+func TestProxyListener(t *testing.T) {
+	t.Parallel()
+	p := &testOIDC{id: oidc.Identity{Login: "oidc:user", Role: "viewer", Expires: time.Now().Add(time.Hour)}}
+	opts := withTailnet(t, testTailnet(), api.Options{AuthMode: "oidc", OIDC: p, OIDCPublicURL: "https://ui.example.org"})
+	opts.WhoIs = func(context.Context, string) (*tailnet.Identity, error) {
+		t.Fatal("the proxy must never supply a machine identity")
+		return nil, nil
+	}
+	h := api.ProxyHandler(api.New(opts))
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{"GET", "/api/me", 401},
+		{"GET", "/api/agent/install/code", 404},
+		{"POST", "/api/%61gent/enroll", 404},
+		{"POST", "/api/agent/heartbeat", 404},
+		{"POST", "/api/agent/codes", 401},
+		{"GET", "/auth/oidc/login", 302},
+	} {
+		r := newRequest(t, tc.method, tc.path, laptopIP)
+		r.Host = "ui.example.org"
+		r.Header.Set("X-Forwarded-User", alice)
+		r.Header.Set(api.CSRFHeader, "1")
+		if rec := serve(h, r); rec.Code != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.path, rec.Code, tc.want)
+		}
+	}
+	r := newRequest(t, "GET", "/api/me", laptopIP)
+	r.Host = "ui.example.org"
+	r.AddCookie(&http.Cookie{Name: oidc.SessionCookie, Value: "session", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	if me := getMe(t, h, r); me.Login != p.id.Login || me.Role != api.RoleViewer {
+		t.Fatal(me)
+	}
+}

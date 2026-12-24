@@ -134,6 +134,10 @@ func (h *handler) guard(next http.Handler) http.Handler {
 		}
 		self := snap.Status.Self
 		public := h.publicURL(r.Context())
+		if r.Context().Value(proxyKey{}) != nil && (h.opts.AuthMode != "oidc" || !publicHost(public, r.Host)) {
+			h.deny(w, r, http.StatusMisdirectedRequest, "Use Bield's configured public URL")
+			return
+		}
 		if !h.opts.Demo && !ownHost(self, r.Host) && !publicHost(public, r.Host) {
 			h.deny(w, r, http.StatusMisdirectedRequest, "Bield only answers to its own name on the tailnet")
 			return
